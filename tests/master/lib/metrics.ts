@@ -73,6 +73,8 @@ export interface PersonOutcome {
   correct?: boolean;
   latencyMs?: number;
   logs: number;
+  /** False when ground truth says the face never became usable. */
+  firstUsable?: boolean;
 }
 
 export interface Distribution {
@@ -86,7 +88,10 @@ export interface Distribution {
 export interface GateMetrics {
   passages: number;
   passagesWithPeople: number;
+  /** Persons that could be decided: face >= 60 px and clear at some point (or decided anyway). */
   persons: number;
+  /** Present but never usable (no clear >= 60 px face) and not decided: excluded from missed. */
+  notUsable: number;
   decided: number;
   missed: number;
   missedPct: number | null;
@@ -145,6 +150,7 @@ export function attributePassage(p: PassageAbs, allLogs: LogObs[]): PassageAttri
       kind: person.stranger ? "stranger" : "employee",
       decided: false,
       logs: 0,
+      firstUsable: person.firstUsableMs !== null,
     };
     if (!person.stranger && person.employeeId) {
       const mine = logs.filter((l) => l.status === "GRANTED" && l.employeeId === person.employeeId);
@@ -205,6 +211,10 @@ export function gateMetrics(passages: PassageAbs[], logs: LogObs[]): { metrics: 
     if (p.people.length === 0) logsInEmpty += a.logs.length;
     else perPassageRatio.push(a.logs.length / p.people.length);
   }
+  // A person whose face never reached the size floor cannot be decided by
+  // design (owner decision, 60 px); they are reported, not counted as missed.
+  const notUsable = persons.filter((o) => !o.decided && o.firstUsable === false).length;
+  const countable = persons.filter((o) => o.decided || o.firstUsable !== false);
   const decided = persons.filter((o) => o.decided);
   const lat = (kind?: "employee" | "stranger") =>
     decided.filter((o) => o.latencyMs !== undefined && (!kind || o.kind === kind)).map((o) => o.latencyMs as number);
@@ -215,15 +225,16 @@ export function gateMetrics(passages: PassageAbs[], logs: LogObs[]): { metrics: 
     metrics: {
       passages: passages.length,
       passagesWithPeople: withPeople,
-      persons: persons.length,
+      persons: countable.length,
+      notUsable,
       decided: decided.length,
-      missed: persons.length - decided.length,
-      missedPct: persons.length ? round1((100 * (persons.length - decided.length)) / persons.length) : null,
+      missed: countable.length - decided.length,
+      missedPct: countable.length ? round1((100 * (countable.length - decided.length)) / countable.length) : null,
       latencyMs: distribution(lat()),
       latencyEmployeeMs: distribution(lat("employee")),
       latencyStrangerMs: distribution(lat("stranger")),
       logsPerPersonPerPassage: perPassageRatio.length ? round2(perPassageRatio.reduce((a, b) => a + b, 0) / perPassageRatio.length) : null,
-      exactlyOneLogPct: persons.length ? round1((100 * persons.filter((o) => o.logs === 1).length) / persons.length) : null,
+      exactlyOneLogPct: countable.length ? round1((100 * countable.filter((o) => o.logs === 1).length) / countable.length) : null,
       duplicateLogs: duplicates,
       falseAccepts,
       falseRejects,
@@ -288,11 +299,11 @@ export function round2(n: number) {
 export function metricsTable(runs: Array<{ name: string; perGate: Record<string, GateMetrics>; cpu?: Record<string, { meanCores: number | null }> }>): string {
   const fmt = (v: number | null | undefined, unit = "") => (v === null || v === undefined ? "n/a" : `${v}${unit}`);
   const s = (ms: number | null | undefined) => (ms === null || ms === undefined ? "n/a" : `${(ms / 1000).toFixed(2)} s`);
-  const rows = ["| Run | Gate | Persons | Latency p50 / p95 | Missed | Logs/person/passage | Exactly-1-log | False accepts | False rejects | Phantom logs |", "|---|---|---|---|---|---|---|---|---|---|"];
+  const rows = ["| Run | Gate | Persons (+not usable) | Latency p50 / p95 | Missed | Logs/person/passage | Exactly-1-log | False accepts | False rejects | Phantom logs |", "|---|---|---|---|---|---|---|---|---|---|"];
   for (const r of runs) {
     for (const [gate, m] of Object.entries(r.perGate)) {
       rows.push(
-        `| ${r.name} | ${gate} | ${m.persons} | ${s(m.latencyMs.p50)} / ${s(m.latencyMs.p95)} | ${fmt(m.missedPct, "%")} (${m.missed}) | ${fmt(m.logsPerPersonPerPassage)} | ${fmt(m.exactlyOneLogPct, "%")} | ${m.falseAccepts} | ${m.falseRejects} | ${m.logsInEmptyPassages} |`,
+        `| ${r.name} | ${gate} | ${m.persons}${m.notUsable ? ` (+${m.notUsable})` : ""} | ${s(m.latencyMs.p50)} / ${s(m.latencyMs.p95)} | ${fmt(m.missedPct, "%")} (${m.missed}) | ${fmt(m.logsPerPersonPerPassage)} | ${fmt(m.exactlyOneLogPct, "%")} | ${m.falseAccepts} | ${m.falseRejects} | ${m.logsInEmptyPassages} |`,
       );
     }
   }

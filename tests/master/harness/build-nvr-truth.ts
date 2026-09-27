@@ -3,7 +3,7 @@
  * ground truth, so run-replay.sh works on real footage exactly as on the
  * scripted set:
  *
- *   FACE_MODEL_DIR=/models FACE_DETECT_SIZE=1280 node --import tsx \
+ *   FACE_MODEL_DIR=/models FACE_MIN_SIZE_PX=30 node --import tsx \
  *     tests/master/harness/build-nvr-truth.ts /clips/candidates.json /clips/nvr
  *
  * Writes into the nvr directory: entry-sequence.mp4 / exit-sequence.mp4
@@ -88,7 +88,14 @@ export interface UsableScan {
  * that does not depend on what the legacy system logged.
  */
 async function scanUsable(file: string, width: number, height: number): Promise<UsableScan> {
-  const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", file, "-an", "-vf", `fps=${SAMPLE_FPS}`, "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], {
+  // 4K frames are scanned at half size (same as detector input 1280 on the full
+  // frame, 4x faster); sizes are converted back to source pixels for the 60 px
+  // rule. Run with FACE_MIN_SIZE_PX=30 so the engine's own size check does not
+  // pre-empt ours on the scaled frames; clear() then means pose only.
+  const scale = width > 2000 ? 0.5 : 1;
+  const w = Math.round(width * scale);
+  const h = Math.round(height * scale);
+  const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", file, "-an", "-vf", `fps=${SAMPLE_FPS},scale=${w}:${h}`, "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], {
     maxBuffer: 2 * 1024 * 1024 * 1024,
   });
   const frames = splitJpegs(r.stdout || Buffer.alloc(0));
@@ -97,10 +104,10 @@ async function scanUsable(file: string, width: number, height: number): Promise<
   let maxFaces = 0;
   for (const [i, jpeg] of frames.entries()) {
     const faces = await extractFaces(jpeg);
-    const usable = faces.filter((f: any) => f.clear && Math.min(f.box[2] - f.box[0], f.box[3] - f.box[1]) >= MIN_PX);
+    const usable = faces.filter((f: any) => f.clear && Math.min(f.box[2] - f.box[0], f.box[3] - f.box[1]) / scale >= MIN_PX);
     maxFaces = Math.max(maxFaces, usable.length);
     for (const f of usable as any[]) {
-      boxes.push([f.box[0] / width, f.box[1] / height, f.box[2] / width, f.box[3] / height]);
+      boxes.push([f.box[0] / w, f.box[1] / h, f.box[2] / w, f.box[3] / h]);
       const g = groups.find((x) => cosineSimilarity(x.ref, f.embedding) >= SAME_PERSON_COSINE);
       if (!g) groups.push({ ref: f.embedding, firstS: i / SAMPLE_FPS });
     }
@@ -163,18 +170,22 @@ async function main() {
       const scan = await scanUsable(join(dir, file), p.width, p.height);
       allBoxes.push(...scan.boxes);
       const times = scan.identityFirstUsableS;
-      // People: the legacy log's employees + strangers, or more when the detector saw more faces.
+      // People: the legacy log's employees + strangers, or more when the detector
+      // saw more usable faces AT ONCE (conservative: identity clusters over-split
+      // one person across poses, so they only order the first-usable times).
       const granted = c.grantedEmployeeIds as string[];
       const logged = granted.length + Number(c.deniedLogs || 0);
-      const extra = Math.max(0, times.length - logged);
-      const at = (k: number) => (times.length ? t + (times[Math.min(k, times.length - 1)] ?? times[0]) : null);
+      const extra = Math.max(0, scan.maxUsableFaces - logged);
+      // A person the log named but whose face was never usable keeps firstUsableS null.
+      const usableSlots = Math.max(scan.maxUsableFaces, times.length ? 1 : 0);
+      const at = (k: number) => (times.length && k < usableSlots ? t + (times[Math.min(k, times.length - 1)] ?? times[0]) : null);
       const people: PersonTruth[] = [];
       let k = 0;
       for (const emp of granted) people.push({ label: `e${people.length + 1}`, who: { employeeId: emp }, firstUsableS: at(k++), expected: "GRANTED", labelQuality: "weak" });
       for (let d = 0; d < Number(c.deniedLogs || 0) + extra; d++) {
         people.push({ label: `s${d + 1}`, who: "stranger", firstUsableS: at(k++), expected: "DENIED", labelQuality: "weak" });
       }
-      passages.push({ id: `${file.replace(/\.mp4$/, "")}`, startS: t, endS: t + p.durationS, people, tags: [c.peopleBucket, c.outcome, c.light, `usable-identities:${times.length}`, `logged:${logged}`] });
+      passages.push({ id: `${file.replace(/\.mp4$/, "")}`, startS: t, endS: t + p.durationS, people, tags: [c.peopleBucket, c.outcome, c.light, `usable-max:${scan.maxUsableFaces}`, `usable-identities:${times.length}`, `logged:${logged}`] });
       order.push(join(dir, file));
       t += p.durationS;
       if (i < withPeople.length - 1) {
@@ -182,7 +193,7 @@ async function main() {
         order.push(filler);
         t += fillerS;
       }
-      console.log(`[nvr-truth] ${file}: logged ${logged}, usable identities ${times.length}, first usable ${times[0] ?? "none"} s`);
+      console.log(`[nvr-truth] ${file}: logged ${logged}, usable at once ${scan.maxUsableFaces}, identity clusters ${times.length}, first usable ${times[0] ?? "none"} s`);
     }
     areas[gateKey] = usableArea(allBoxes);
     concat(order, join(dir, `${gateKey}-sequence.mp4`));

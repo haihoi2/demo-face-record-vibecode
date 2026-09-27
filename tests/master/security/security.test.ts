@@ -256,29 +256,45 @@ describe("MT security: fail closed without a real engine (FAILCLOSED_APP_URL)", 
 });
 
 describe("MT security: shadow mode never acts (gateway started with PIPELINE_MODE_*=shadow)", () => {
-  it("a gate in shadow writes no access log and never unlocks while the harness plays an enrolled face", async (t) => {
+  // The runner plays an enrolled passage on the shadow gates with the LEGACY
+  // watcher OFF, so any access log or unlock in the window is the pipeline's.
+  let shadowGates: string[] = [];
+  let events: Array<{ event: string; data: string }> = [];
+  let why = "";
+  before(async () => {
     const watch = await api("/api/camera-streams/watch");
-    const shadowGates = (watch.body?.watchers || []).filter((w: any) => w.pipelineMode === "shadow").map((w: any) => w.gate);
-    if (shadowGates.length === 0) return t.skip("no gate runs in shadow mode on this gateway (needs the W2 wiring and PIPELINE_MODE_*=shadow)");
+    shadowGates = (watch.body?.watchers || []).filter((w: any) => w.pipelineMode === "shadow").map((w: any) => w.gate);
+    if (shadowGates.length === 0) why = "no gate runs in shadow mode on this gateway (needs PIPELINE_MODE_*=shadow)";
+    else if (!process.env.MT_HARNESS_PLAYING) why = "set MT_HARNESS_PLAYING=1 once the runner plays an enrolled passage on the shadow gates";
+    else if ((watch.body?.watchers || []).some((w: any) => w.enabled)) why = "the legacy watcher must be off for this case";
+  });
+
+  it("writes no access log, never unlocks and never broadcasts images or embeddings", async (t) => {
+    if (why) return t.skip(why);
     const windowS = Number(process.env.MT_SHADOW_WINDOW_S || 60);
-    if (!process.env.MT_HARNESS_PLAYING) return t.skip("set MT_HARNESS_PLAYING=1 once the runner plays an enrolled passage on the shadow gates");
     await lockDoor("mt shadow baseline");
     const v = await viewer();
     const sse = await sseCapture(v);
     const from = new Date().toISOString();
     await new Promise((r) => setTimeout(r, windowS * 1000));
     sse.stop();
+    events = sse.events;
     const logs = await api(`/api/logs?paging=cursor&from=${encodeURIComponent(from)}&limit=200`);
     const shadowLogs = (logs.body?.logs || []).filter((l: any) => shadowGates.includes(l.type));
     assert.equal(shadowLogs.length, 0, `shadow gates wrote ${shadowLogs.length} access log(s)`);
     const lock = await getLockState();
     assert.equal(lock.state, "LOCKED", "a shadow gate unlocked the door");
     assert.ok(!sse.events.some((e) => e.event === "lock_state" && /UNLOCK/.test(e.data)), "lock_state UNLOCK event during shadow run");
-    assert.ok(sse.events.some((e) => e.event === "pipeline_shadow_result"), "shadow mode must publish pipeline_shadow_result events");
     for (const e of sse.events.filter((x) => x.event === "pipeline_shadow_result")) {
       assertNoCanary("pipeline_shadow_result", e.data);
-      assert.doesNotMatch(e.data, /"(?:embedding|rgb|crop)"\s*:/, "shadow events must not carry embeddings, pixels or crops");
+      assert.doesNotMatch(e.data, /"(?:embedding|rgb|crop|photoSnapshot|image)"\s*:/, "shadow events must not carry embeddings, pixels or images");
     }
+  });
+
+  it("reports what it would have decided (pipeline_shadow_result) while the passage plays", async (t) => {
+    if (why) return t.skip(why);
+    const results = events.filter((e) => e.event === "pipeline_shadow_result");
+    assert.ok(results.length > 0, "no pipeline_shadow_result during the window: shadow mode produced no decision");
   });
 });
 

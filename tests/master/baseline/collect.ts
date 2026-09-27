@@ -378,7 +378,16 @@ async function analyze(args: Args) {
   const to = new Date(Math.max(...passages.map((p) => p.endMs)) + 60_000).toISOString();
   const sse = args.sse ? readJsonl(String(args.sse)) : [];
   const source = String(args.decisions || "logs");
-  const logs = source === "shadow" ? shadowDecisions(sse) : await fetchLogs(from, to);
+  // --logs-file re-analyses a finished run offline (the gateway is gone by then).
+  const logs =
+    source === "shadow"
+      ? shadowDecisions(sse)
+      : args["logs-file"]
+        ? (JSON.parse(readFileSync(String(args["logs-file"]), "utf8")) as LogObs[])
+        : await fetchLogs(from, to);
+  if (source !== "shadow" && !args["logs-file"] && args.out) {
+    writeFileSync(String(args.out).replace(/\.json$/, "") + ".logs.json", JSON.stringify(logs), { mode: 0o600 });
+  }
 
   const looks: LookObs[] = sse
     .filter((e) => e.event === "gate_watch_result")
@@ -462,7 +471,7 @@ async function analyze(args: Args) {
 export async function main(argv = process.argv.slice(2)) {
   const [command, ...rest] = argv;
   const args = parseArgs(rest);
-  refuseLiveTarget(BASE_URL);
+  if (command !== "analyze" || !(args["logs-file"] || args.decisions === "shadow")) refuseLiveTarget(BASE_URL);
   if (command === "setup") return setup(args);
   if (command === "watch") return watch(args);
   if (command === "record") return record(args);

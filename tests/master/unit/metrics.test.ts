@@ -111,6 +111,17 @@ describe("MT metrics: CPU and looks", () => {
     assert.match(table, /\| legacy \| EXIT \| 1 \| 1\.00 s \/ 1\.00 s \|/);
     assert.doesNotMatch(table, /EMP-A/);
   });
+
+  it("does not count a person whose face never became usable as missed", () => {
+    const never = { ...B, label: "N", firstUsableMs: null };
+    const { metrics } = gateMetrics([base([A, never])], [log(6_000, "GRANTED", EMP)]);
+    assert.equal(metrics.persons, 1);
+    assert.equal(metrics.notUsable, 1);
+    assert.equal(metrics.missed, 0);
+    const decidedAnyway = gateMetrics([base([never])], [log(6_000, "DENIED")]).metrics;
+    assert.equal(decidedAnyway.persons, 1);
+    assert.equal(decidedAnyway.decided, 1);
+  });
 });
 
 describe("MT ground truth", () => {

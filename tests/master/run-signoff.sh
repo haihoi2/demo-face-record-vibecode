@@ -9,7 +9,9 @@
 #   --keep-image keep smartface-tests:<suffix> afterwards
 #
 # Env: MT_SUFFIX (default rt-mt), MT_PORT (3116), MT_CLIPS_DIR (/data/test-clips/scripted),
-#      MT_MODELS (model dir), MT_WAIVE (finding ids reported as TODO, owner decision only).
+#      MT_MODELS (model dir), MT_WAIVE (finding ids reported as TODO, owner decision only),
+#      MT_SECURITY_CAMERA_ALLOWED (default 192.0.2.0/24: the planted canary host only),
+#      MT_IMAGE_TAG (default smartface-tests:<suffix>), MT_SHADOW_WINDOW_S (default 120).
 #
 # Everything runs in containers suffixed -<suffix> on the Docker test network:
 # fresh SQLite and PostgreSQL gateways, a fail-closed gateway, the MediaMTX
@@ -22,7 +24,7 @@ REPLAY=0; KEEP_IMAGE=0
 for a in "$@"; do case "$a" in --replay) REPLAY=1 ;; --keep-image) KEEP_IMAGE=1 ;; *) echo "unknown $a" >&2; exit 2 ;; esac; done
 
 SUFFIX="${MT_SUFFIX:-rt-mt}"; PORT="${MT_PORT:-3116}"; NET=smartface-network
-IMAGE="smartface-tests:$SUFFIX"
+IMAGE="${MT_IMAGE_TAG:-smartface-tests:$SUFFIX}"
 MODELS="${MT_MODELS:-/tmp/claude-1001/-opt-etonlab-dev-demo-face-record-vibecode/5a527302-7339-49c6-9657-dcb498390bb8/scratchpad/models}"
 CLIPS_DIR="${MT_CLIPS_DIR:-/data/test-clips/scripted}"
 WT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -76,7 +78,8 @@ start_pg() {
 }
 in_tests() { # extra docker args..., -- , command...
   local extra=(); while [ "$1" != "--" ]; do extra+=("$1"); shift; done; shift
-  docker run --rm --cpus 2 --network "$NET" --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$MODELS:/models:ro" -e FACE_MODEL_DIR=/models "${extra[@]}" "$IMAGE" "$@"
+  docker run --rm --cpus 2 --network "$NET" --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$MODELS:/models:ro" -e FACE_MODEL_DIR=/models \
+    -v "$WT/tests/master:/app/tests/master:ro" "${extra[@]}" "$IMAGE" "$@"
 }
 cleanup() {
   docker rm -f -v "$GW" "$PG" "$FC" >/dev/null 2>&1
@@ -86,13 +89,17 @@ cleanup() {
 trap cleanup EXIT
 
 df -h / | awk 'NR==2 { gsub("%","",$5); if ($5+0 >= 85) { print "root disk at " $5 "% - refusing" > "/dev/stderr"; exit 1 } }' || exit 1
-BRANCH="$(git -C "$WT" rev-parse --abbrev-ref HEAD)"; SHA="$(git -C "$WT" rev-parse HEAD)"
-DIRTY="$(git -C "$WT" status --porcelain | wc -l)"
 
-run_step build-image docker build -q --target tester -t "$IMAGE" "$WT"
+# MT_BUILD_DIR: the tree under test (e.g. a worktree of release/rt-pipeline). The MT
+# suites themselves always come from this worktree (mounted over the image's copy).
+BUILD_DIR="${MT_BUILD_DIR:-$WT}"
+BRANCH="$(git -C "$BUILD_DIR" rev-parse --abbrev-ref HEAD)"; SHA="$(git -C "$BUILD_DIR" rev-parse HEAD)"
+DIRTY="$(git -C "$BUILD_DIR" status --porcelain | wc -l)"
+MT_SHA="$(git -C "$WT" rev-parse --short HEAD)"
+run_step build-image docker build -q --target tester -t "$IMAGE" "$BUILD_DIR"
 run_step typecheck docker run --rm --cpus 2 "$IMAGE" npm run typecheck
 run_step unit docker run --rm --cpus 2 "$IMAGE" npm test
-run_step mt-unit docker run --rm --cpus 2 "$IMAGE" node --import tsx --test "tests/master/unit/*.test.ts"
+run_step mt-unit docker run --rm --cpus 2 -v "$WT/tests/master:/app/tests/master:ro" "$IMAGE" node --import tsx --test "tests/master/unit/*.test.ts"
 run_step build docker run --rm --cpus 2 "$IMAGE" npm run build
 
 HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" up >/dev/null 2>&1
@@ -113,12 +120,33 @@ start_pg
 start_gateway "$GW" "postgresql://itest:itest-only@$PG:5432/itest"
 run_step integration-pg in_tests "${TESTENV[@]}" -e INTEGRATION_NVR_RTSP_URLS="$NVRURLS" -- npm run test:integration
 start_gateway "$FC" "" -e FACE_ENGINE=onnx -e FACE_MODEL_DIR=/nonexistent-models
+docker logs "$GW" > "$OUT/gateway-pg.log" 2>&1
+# Security gateway: the destination guard allows exactly the planted TEST-NET host
+# (the SSRF listener inside the test container must be refused).
+start_gateway "$GW" "postgresql://itest:itest-only@$PG:5432/itest" -e CAMERA_ALLOWED_HOSTS="${MT_SECURITY_CAMERA_ALLOWED:-192.0.2.0/24}"
 run_step mt-security in_tests "${TESTENV[@]}" -e FAILCLOSED_APP_URL="http://$FC:3000" -e MT_WAIVE="${MT_WAIVE:-}" -- \
   node --import tsx --test --test-concurrency=1 "tests/master/security/*.test.ts"
+docker logs "$GW" > "$OUT/gateway-security.log" 2>&1
+docker logs "$FC" > "$OUT/gateway-failclosed.log" 2>&1
 run_step mt-contract in_tests -e MT_MTX_RTSP="rtsp://mediamtx-$SUFFIX:8554" -e MT_RESULTS_DIR=/out -v "$OUT:/out" -- \
   node --import tsx --test --test-concurrency=1 "tests/master/contract/*.test.ts"
-docker logs "$GW" > "$OUT/gateway-pg.log" 2>&1
-docker logs "$FC" > "$OUT/gateway-failclosed.log" 2>&1
+
+# ---- shadow never acts: both gates shadow, legacy watcher off, enrolled passages playing ----
+# The harness gateway's camera allowlist must include the MediaMTX container.
+if [ -r "$CLIPS_DIR/clips.json" ]; then
+  docker rm -f -v "$PG" >/dev/null 2>&1; start_pg
+  start_gateway "$GW" "postgresql://itest:itest-only@$PG:5432/itest" -e PIPELINE_MODE_ENTRY=shadow -e PIPELINE_MODE_EXIT=shadow \
+    -e CAMERA_ALLOWED_HOSTS="mediamtx-$SUFFIX"
+  HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish entry "$CLIPS_DIR/entry-sequence.mp4" loop >/dev/null
+  HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish exit "$CLIPS_DIR/exit-sequence.mp4" loop >/dev/null
+  in_tests -v "$CLIPS_DIR:/clips:ro" -v "$OUT:/out" -e APP_URL="http://$GW:3000" -e OPERATOR_TOKEN=integration-operator-token -- \
+    node --import tsx tests/master/baseline/collect.ts setup --clips /clips/clips.json --state /out/shadow-state.json > "$OUT/shadow-setup.log" 2>&1
+  in_tests -e APP_URL="http://$GW:3000" -e OPERATOR_TOKEN=integration-operator-token -- \
+    node --import tsx tests/master/baseline/collect.ts watch --off >> "$OUT/shadow-setup.log" 2>&1
+  run_step mt-shadow in_tests "${TESTENV[@]}" -e MT_HARNESS_PLAYING=1 -e MT_SHADOW_WINDOW_S="${MT_SHADOW_WINDOW_S:-120}" -- \
+    node --import tsx --test --test-name-pattern "shadow" "tests/master/security/security.test.ts"
+  docker logs "$GW" > "$OUT/gateway-shadow.log" 2>&1
+fi
 
 # ---- log scan: planted secrets and credential-bearing URLs must never be logged ----
 LEAKS="$(cat "$OUT"/gateway-*.log | grep -cE 'MtCanary-|rtsp://[^ /"@]+:[^ /"@]+@' || true)"
@@ -145,7 +173,7 @@ fi
 {
   echo "# Sign-off: real-time pipeline $RC ($DATE)"
   echo
-  echo "- **Branch / SHA:** \`$BRANCH\` @ \`$SHA\` (uncommitted files: $DIRTY)"
+  echo "- **Tree under test:** \`$BRANCH\` @ \`$SHA\` (uncommitted files: $DIRTY); MT suites from \`feat/rt-mt\` @ \`$MT_SHA\`"
   echo "- **Runner:** \`tests/master/run-signoff.sh $RC$( [ $REPLAY = 1 ] && echo ' --replay')\`, image \`$IMAGE\`, raw logs in \`$OUT\` (0700, not committed)"
   echo "- **Waived findings (MT_WAIVE):** ${MT_WAIVE:-none}"
   echo
@@ -153,7 +181,7 @@ fi
   echo
   echo "| Step | Result |"
   echo "|---|---|"
-  for k in build-image typecheck unit mt-unit build integration-sqlite integration-pg mt-security mt-contract mt-acceptance log-scan; do
+  for k in build-image typecheck unit mt-unit build integration-sqlite integration-pg mt-security mt-contract mt-shadow mt-acceptance log-scan; do
     [ -n "${RESULT[$k]:-}" ] && echo "| $k | ${RESULT[$k]} |"
   done
   echo
