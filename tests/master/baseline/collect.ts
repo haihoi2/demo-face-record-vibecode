@@ -324,6 +324,17 @@ export function pipelineSummary(sse: any[], busy: PhaseWindow | undefined, gatew
       framesSeenPerDecision: distribution(decided.map((r) => Number(r.framesSeen) || 0)),
       selfLatencyMs: distribution(selfLat),
       reconnectsMax: Math.max(0, ...polls.map((p) => Number(p.w.pipelineState?.reconnects) || 0)),
+      // Steady playback only: skip the publisher swap (first 30 s) and the end of the file (last 20 s).
+      reconnectsSteady: (() => {
+        if (!busy) return null;
+        const w = polls.filter((p) => p.t >= busy.startMs + 30_000 && p.t <= busy.endMs - 20_000);
+        if (w.length < 2) return null;
+        return (Number(w[w.length - 1].w.pipelineState?.reconnects) || 0) - (Number(w[0].w.pipelineState?.reconnects) || 0);
+      })(),
+      fpsReaderMean: (() => {
+        const xs = polls.map((p) => Number(p.w.pipelineState?.fps)).filter((v) => Number.isFinite(v));
+        return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null;
+      })(),
       loopErrorsMax: Math.max(0, ...polls.map((p) => (p.w.pipelineStats.lastError ? 1 : 0))),
       statusSeen: Array.from(new Set(polls.map((p) => p.w.pipelineState?.status).filter(Boolean))),
     };
@@ -347,6 +358,21 @@ export function pipelineSummary(sse: any[], busy: PhaseWindow | undefined, gatew
   }
   const top = [...issues.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([text, count]) => ({ text, count }));
   return { perGate, logIssues: { total: [...issues.values()].reduce((a, b) => a + b, 0), top }, credentialLinesInGatewayLog: credentialLines };
+}
+
+function readSeries(file: string): Array<{ tMs: number; v: number }> {
+  try {
+    return readFileSync(file, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const [t, v] = line.split(",");
+        return { tMs: Number(t), v: Number(v) };
+      })
+      .filter((x) => Number.isFinite(x.tMs) && Number.isFinite(x.v));
+  } catch {
+    return [];
+  }
 }
 
 function readCpuCsv(file: string): CpuSample[] {
@@ -379,15 +405,15 @@ async function analyze(args: Args) {
   const sse = args.sse ? readJsonl(String(args.sse)) : [];
   const source = String(args.decisions || "logs");
   // --logs-file re-analyses a finished run offline (the gateway is gone by then).
-  const logs =
-    source === "shadow"
-      ? shadowDecisions(sse)
-      : args["logs-file"]
-        ? (JSON.parse(readFileSync(String(args["logs-file"]), "utf8")) as LogObs[])
-        : await fetchLogs(from, to);
-  if (source !== "shadow" && !args["logs-file"] && args.out) {
-    writeFileSync(String(args.out).replace(/\.json$/, "") + ".logs.json", JSON.stringify(logs), { mode: 0o600 });
+  // Access logs are fetched in every mode: in a shadow run they are the LEGACY
+  // watcher's decisions, scored next to the pipeline's.
+  const accessLogs: LogObs[] = args["logs-file"]
+    ? (JSON.parse(readFileSync(String(args["logs-file"]), "utf8")) as LogObs[])
+    : await fetchLogs(from, to).catch(() => [] as LogObs[]);
+  if (!args["logs-file"] && args.out) {
+    writeFileSync(String(args.out).replace(/\.json$/, "") + ".logs.json", JSON.stringify(accessLogs), { mode: 0o600 });
   }
+  const logs = source === "shadow" ? shadowDecisions(sse) : accessLogs;
 
   const looks: LookObs[] = sse
     .filter((e) => e.event === "gate_watch_result")
@@ -416,6 +442,18 @@ async function analyze(args: Args) {
     persons.push(...r.persons);
   }
   const all = gateMetrics(passages, logs);
+  // Legacy watcher decisions during a shadow run (same passages, from access logs).
+  const legacyPerGate: Record<string, ReturnType<typeof gateMetrics>["metrics"]> = {};
+  if (source === "shadow") {
+    for (const gate of ["ENTRY", "EXIT"] as Gate[]) {
+      const mine = passages.filter((p) => p.gate === gate);
+      if (mine.length) legacyPerGate[gate] = gateMetrics(mine, accessLogs).metrics;
+    }
+  }
+  const health = args.health ? readSeries(String(args.health)) : [];
+  const load = args.load ? readSeries(String(args.load)) : [];
+  const perPhase = (xs: Array<{ tMs: number; v: number }>) =>
+    Object.fromEntries(phases.map((ph) => [ph.name, distribution(xs.filter((x) => x.tMs >= ph.startMs && x.tMs < ph.endMs).map((x) => x.v))]));
   const name = String(args.name || "run");
   const result = {
     name,
@@ -427,6 +465,9 @@ async function analyze(args: Args) {
     overall: all.metrics,
     looks: { ENTRY: lookStats(looks, "ENTRY"), EXIT: lookStats(looks, "EXIT") },
     cpu: cpuByPhase(cpu, phases),
+    healthMs: perPhase(health),
+    hostLoad1: perPhase(load.map((x) => ({ tMs: x.tMs, v: Math.round(x.v * 100) }))),
+    legacyInShadowRun: source === "shadow" ? legacyPerGate : undefined,
     pipeline,
     phases,
     // Per-person rows carry passage ids and labels only - no employee ids or names.
@@ -458,12 +499,20 @@ async function analyze(args: Args) {
   const pRows = (["ENTRY", "EXIT"] as const).filter((g) => (pipeline.perGate as any)[g]).map((g) => {
     const x = (pipeline.perGate as any)[g];
     const s2 = (v: number | null) => (v === null || v === undefined ? "n/a" : `${v}`);
-    return `| ${g} | ${s2(x.fpsProcessed)} | ${x.outcomes.employee}/${x.outcomes.stranger}/${x.outcomes.insufficient} | ${s2(x.embeddingsPerDecision.mean)} (p50 ${s2(x.embeddingsPerDecision.p50)}) | ${s2(x.loopMs.p50)} / ${s2(x.loopMs.p95)} ms | ${s2(x.selfLatencyMs.p50)} / ${s2(x.selfLatencyMs.p95)} ms | ${x.reconnectsMax} | ${x.loopErrorsMax} |`;
+    return `| ${g} | ${s2(x.fpsProcessed)} | ${x.outcomes.employee}/${x.outcomes.stranger}/${x.outcomes.insufficient} | ${s2(x.embeddingsPerDecision.mean)} (p50 ${s2(x.embeddingsPerDecision.p50)}) | ${s2(x.loopMs.p50)} / ${s2(x.loopMs.p95)} ms | ${s2(x.selfLatencyMs.p50)} / ${s2(x.selfLatencyMs.p95)} ms | ${x.reconnectsSteady ?? "n/a"} (total ${x.reconnectsMax}) | ${x.loopErrorsMax} |`;
   });
   const pMd = pRows.length
-    ? ["", "| Pipeline gate | frames processed/s | employee/stranger/insufficient | embeddings per decision | loop time p50 / p95 | self-reported first-usable -> decision p50 / p95 | reconnects | loop errors |", "|---|---|---|---|---|---|---|---|", ...pRows, "", `Pipeline log lines (errors/warnings, redacted): ${pipeline.logIssues.total}${pipeline.logIssues.top.length ? " - " + pipeline.logIssues.top.map((t: any) => `${t.count}x ${t.text}`).join("; ") : ""}`, ""].join("\n")
+    ? ["", "| Pipeline gate | frames processed/s | employee/stranger/insufficient | embeddings per decision | loop time p50 / p95 | self-reported first-usable -> decision p50 / p95 | reconnects in steady playback | loop errors |", "|---|---|---|---|---|---|---|---|", ...pRows, "", `Pipeline log lines (errors/warnings, redacted): ${pipeline.logIssues.total}${pipeline.logIssues.top.length ? " - " + pipeline.logIssues.top.map((t: any) => `${t.count}x ${t.text}`).join("; ") : ""}`, ""].join("\n")
     : "";
-  md = md + pMd;
+  const hRows = Object.entries(result.healthMs).map(([ph, d]: [string, any]) => {
+    const l: any = (result.hostLoad1 as any)[ph];
+    return `| ${ph} | ${d.p50 ?? "n/a"} | ${d.p95 ?? "n/a"} | ${d.max ?? "n/a"} | ${l?.mean != null ? (l.mean / 100).toFixed(1) : "n/a"} / ${l?.max != null ? (l.max / 100).toFixed(1) : "n/a"} |`;
+  });
+  const hMd = health.length ? ["", "| Phase | /api/health p50 ms | p95 ms | max ms | host load1 mean / max |", "|---|---|---|---|---|", ...hRows, ""].join("\n") : "";
+  const lMd = source === "shadow" && Object.keys(legacyPerGate).length
+    ? ["", "Legacy watcher in this shadow run (access logs):", "", metricsTable([{ name: `${name} (legacy)`, perGate: legacyPerGate }]), ""].join("\n")
+    : "";
+  md = md + pMd + hMd + lMd;
   if (args.md) writeFileSync(String(args.md), md);
   console.log(md);
 }
