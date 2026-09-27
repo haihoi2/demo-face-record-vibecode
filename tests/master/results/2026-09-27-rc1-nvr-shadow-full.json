@@ -1,0 +1,1163 @@
+{
+  "name": "rc1-nvr-shadow-full",
+  "decisions": "shadow",
+  "generatedAt": "2026-09-27T05:03:26.088Z",
+  "gateway": "http://smartface-verify-rt-mt:3000",
+  "ready": {
+    "ENTRY": "2026-09-27T04:50:23.879Z",
+    "EXIT": "2026-09-27T04:50:24.290Z"
+  },
+  "perGate": {
+    "ENTRY": {
+      "passages": 35,
+      "passagesWithPeople": 18,
+      "persons": 4,
+      "notUsable": 41,
+      "decided": 0,
+      "missed": 4,
+      "missedPct": 100,
+      "latencyMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "latencyEmployeeMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "latencyStrangerMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "logsPerPersonPerPassage": 0,
+      "exactlyOneLogPct": 0,
+      "duplicateLogs": 0,
+      "falseAccepts": 0,
+      "falseRejects": 0,
+      "logsInEmptyPassages": 0
+    },
+    "EXIT": {
+      "passages": 45,
+      "passagesWithPeople": 23,
+      "persons": 5,
+      "notUsable": 54,
+      "decided": 0,
+      "missed": 5,
+      "missedPct": 100,
+      "latencyMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "latencyEmployeeMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "latencyStrangerMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "logsPerPersonPerPassage": 0,
+      "exactlyOneLogPct": 0,
+      "duplicateLogs": 0,
+      "falseAccepts": 0,
+      "falseRejects": 0,
+      "logsInEmptyPassages": 0
+    }
+  },
+  "overall": {
+    "passages": 80,
+    "passagesWithPeople": 41,
+    "persons": 9,
+    "notUsable": 95,
+    "decided": 0,
+    "missed": 9,
+    "missedPct": 100,
+    "latencyMs": {
+      "n": 0,
+      "p50": null,
+      "p95": null,
+      "mean": null,
+      "max": null
+    },
+    "latencyEmployeeMs": {
+      "n": 0,
+      "p50": null,
+      "p95": null,
+      "mean": null,
+      "max": null
+    },
+    "latencyStrangerMs": {
+      "n": 0,
+      "p50": null,
+      "p95": null,
+      "mean": null,
+      "max": null
+    },
+    "logsPerPersonPerPassage": 0,
+    "exactlyOneLogPct": 0,
+    "duplicateLogs": 0,
+    "falseAccepts": 0,
+    "falseRejects": 0,
+    "logsInEmptyPassages": 0
+  },
+  "looks": {
+    "ENTRY": {
+      "looks": 0,
+      "failed": 0,
+      "startToStartMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "durationMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "captureMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "processingMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      }
+    },
+    "EXIT": {
+      "looks": 0,
+      "failed": 0,
+      "startToStartMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "durationMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "captureMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      },
+      "processingMs": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "mean": null,
+        "max": null
+      }
+    }
+  },
+  "cpu": {
+    "off": {
+      "n": 21,
+      "meanCores": 0.01,
+      "p95Cores": 0.01
+    },
+    "idle": {
+      "n": 44,
+      "meanCores": 1.46,
+      "p95Cores": 2.05
+    },
+    "busy": {
+      "n": 375,
+      "meanCores": 1.74,
+      "p95Cores": 2.05
+    }
+  },
+  "pipeline": {
+    "perGate": {
+      "ENTRY": {
+        "polls": 773,
+        "fpsProcessed": 0,
+        "loopMs": {
+          "n": 773,
+          "p50": 1067,
+          "p95": 1240,
+          "mean": 1059,
+          "max": 1616
+        },
+        "outcomes": {
+          "employee": 0,
+          "stranger": 0,
+          "insufficient": 0
+        },
+        "basis": {},
+        "embeddingsPerDecision": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "framesSeenPerDecision": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "selfLatencyMs": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "reconnectsMax": 30,
+        "loopErrorsMax": 0,
+        "statusSeen": [
+          "reconnecting",
+          "starting",
+          "streaming"
+        ]
+      },
+      "EXIT": {
+        "polls": 773,
+        "fpsProcessed": 1,
+        "loopMs": {
+          "n": 773,
+          "p50": 609,
+          "p95": 1194,
+          "mean": 670,
+          "max": 1327
+        },
+        "outcomes": {
+          "employee": 0,
+          "stranger": 0,
+          "insufficient": 0
+        },
+        "basis": {},
+        "embeddingsPerDecision": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "framesSeenPerDecision": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "selfLatencyMs": {
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "mean": null,
+          "max": null
+        },
+        "reconnectsMax": 29,
+        "loopErrorsMax": 0,
+        "statusSeen": [
+          "streaming",
+          "reconnecting",
+          "starting"
+        ]
+      }
+    },
+    "logIssues": {
+      "total": 4,
+      "top": [
+        {
+          "text": "[Pipeline ENTRY] Không đọc được kích thước khung hình của luồng mt-entry; thử lại sau Ns.",
+          "count": 2
+        },
+        {
+          "text": "[Pipeline EXIT] Không đọc được kích thước khung hình của luồng mt-exit; thử lại sau Ns.",
+          "count": 2
+        }
+      ]
+    },
+    "credentialLinesInGatewayLog": 0
+  },
+  "phases": [
+    {
+      "name": "off",
+      "startMs": 1790484477457,
+      "endMs": 1790484522474
+    },
+    {
+      "name": "idle",
+      "startMs": 1790484527754,
+      "endMs": 1790484618182
+    },
+    {
+      "name": "busy",
+      "startMs": 1790484628088,
+      "endMs": 1790485403449
+    }
+  ],
+  "persons": [
+    {
+      "passageId": "nvr-entry/000-entry-2201-20260923T092515Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/002-entry-2201-20260924T102754Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/003-entry-2201-20260926T105709Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/005-entry-2201-20260923T045543Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/007-entry-2201-20260924T105613Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/008-entry-2201-20260926T062550Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/008-entry-2201-20260926T062550Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/009-entry-2201-20260926T055347Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/009-entry-2201-20260926T055347Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/010-entry-2201-20260926T100919Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/010-entry-2201-20260926T100919Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/011-entry-2201-20260926T100525Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/011-entry-2201-20260926T100525Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/012-entry-2201-20260923T015258Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/012-entry-2201-20260923T015258Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/014-entry-2201-20260924T105540Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/014-entry-2201-20260924T105540Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/015-entry-2201-20260924T113615Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/015-entry-2201-20260924T113615Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/016-entry-2201-20260926T050203Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/016-entry-2201-20260926T050203Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/016-entry-2201-20260926T050203Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/017-entry-2201-20260926T010028Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/017-entry-2201-20260926T010028Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/017-entry-2201-20260926T010028Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/017-entry-2201-20260926T010028Z",
+      "gate": "ENTRY",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/018-entry-2201-20260925T102702Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/018-entry-2201-20260925T102702Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/018-entry-2201-20260925T102702Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/018-entry-2201-20260925T102702Z",
+      "gate": "ENTRY",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/019-entry-2201-20260925T101735Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/019-entry-2201-20260925T101735Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/019-entry-2201-20260925T101735Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/019-entry-2201-20260925T101735Z",
+      "gate": "ENTRY",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s5",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/021-entry-2201-20260926T051929Z",
+      "gate": "ENTRY",
+      "label": "s6",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/022-entry-2201-20260926T100047Z",
+      "gate": "ENTRY",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/022-entry-2201-20260926T100047Z",
+      "gate": "ENTRY",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/022-entry-2201-20260926T100047Z",
+      "gate": "ENTRY",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-entry/022-entry-2201-20260926T100047Z",
+      "gate": "ENTRY",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/024-exit-501-20260924T084319Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/025-exit-501-20260925T001250Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/026-exit-501-20260922T103354Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/027-exit-501-20260926T114336Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/028-exit-501-20260924T071214Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/029-exit-501-20260922T040245Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/030-exit-501-20260920T135754Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/031-exit-501-20260920T133524Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/032-exit-501-20260926T055405Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/032-exit-501-20260926T055405Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/033-exit-501-20260926T005557Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/033-exit-501-20260926T005557Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/034-exit-501-20260925T104453Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/034-exit-501-20260925T104453Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/035-exit-501-20260925T101721Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/035-exit-501-20260925T101721Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/036-exit-501-20260922T025739Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/036-exit-501-20260922T025739Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/037-exit-501-20260925T071526Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/037-exit-501-20260925T071526Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/038-exit-501-20260924T101054Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/038-exit-501-20260924T101054Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/039-exit-501-20260922T101529Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/039-exit-501-20260922T101529Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/040-exit-501-20260926T055510Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/040-exit-501-20260926T055510Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/040-exit-501-20260926T055510Z",
+      "gate": "EXIT",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/040-exit-501-20260926T055510Z",
+      "gate": "EXIT",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/041-exit-501-20260926T005503Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/041-exit-501-20260926T005503Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/041-exit-501-20260926T005503Z",
+      "gate": "EXIT",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/042-exit-501-20260926T102718Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/042-exit-501-20260926T102718Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/042-exit-501-20260926T102718Z",
+      "gate": "EXIT",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s5",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/043-exit-501-20260925T101805Z",
+      "gate": "EXIT",
+      "label": "s6",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s3",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s4",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s5",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s6",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s7",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s8",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s9",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s10",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s11",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/044-exit-501-20260926T050037Z",
+      "gate": "EXIT",
+      "label": "s12",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/045-exit-501-20260925T112729Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/045-exit-501-20260925T112729Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/045-exit-501-20260925T112729Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/046-exit-501-20260925T112634Z",
+      "gate": "EXIT",
+      "label": "e1",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/046-exit-501-20260925T112634Z",
+      "gate": "EXIT",
+      "label": "s1",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "nvr-exit/046-exit-501-20260925T112634Z",
+      "gate": "EXIT",
+      "label": "s2",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    }
+  ],
+  "logsOutsidePassages": 0
+}
