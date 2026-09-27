@@ -1,0 +1,880 @@
+{
+  "name": "rc2-LU-legacy",
+  "decisions": "logs",
+  "generatedAt": "2026-09-27T11:15:10.401Z",
+  "gateway": "http://127.0.0.1:1",
+  "ready": {
+    "ENTRY": "2026-09-27T10:57:45.552Z",
+    "EXIT": "2026-09-27T10:57:45.948Z"
+  },
+  "perGate": {
+    "ENTRY": {
+      "passages": 40,
+      "passagesWithPeople": 24,
+      "persons": 36,
+      "notUsable": 0,
+      "decided": 4,
+      "missed": 32,
+      "missedPct": 88.9,
+      "latencyMs": {
+        "n": 4,
+        "p50": 2757,
+        "p95": 4313,
+        "mean": 3282,
+        "max": 4313
+      },
+      "latencyEmployeeMs": {
+        "n": 1,
+        "p50": 3799,
+        "p95": 3799,
+        "mean": 3799,
+        "max": 3799
+      },
+      "latencyStrangerMs": {
+        "n": 3,
+        "p50": 2757,
+        "p95": 4313,
+        "mean": 3110,
+        "max": 4313
+      },
+      "logsPerPersonPerPassage": 0.12,
+      "exactlyOneLogPct": 11.1,
+      "duplicateLogs": 0,
+      "falseAccepts": 0,
+      "falseRejects": 1,
+      "logsInEmptyPassages": 0
+    },
+    "EXIT": {
+      "passages": 38,
+      "passagesWithPeople": 23,
+      "persons": 33,
+      "notUsable": 0,
+      "decided": 13,
+      "missed": 20,
+      "missedPct": 60.6,
+      "latencyMs": {
+        "n": 13,
+        "p50": 2647,
+        "p95": 4065,
+        "mean": 2694,
+        "max": 4065
+      },
+      "latencyEmployeeMs": {
+        "n": 7,
+        "p50": 2402,
+        "p95": 3635,
+        "mean": 2652,
+        "max": 3635
+      },
+      "latencyStrangerMs": {
+        "n": 6,
+        "p50": 3078,
+        "p95": 4065,
+        "mean": 2743,
+        "max": 4065
+      },
+      "logsPerPersonPerPassage": 0.43,
+      "exactlyOneLogPct": 39.4,
+      "duplicateLogs": 0,
+      "falseAccepts": 0,
+      "falseRejects": 2,
+      "logsInEmptyPassages": 0
+    }
+  },
+  "overall": {
+    "passages": 78,
+    "passagesWithPeople": 47,
+    "persons": 69,
+    "notUsable": 0,
+    "decided": 17,
+    "missed": 52,
+    "missedPct": 75.4,
+    "latencyMs": {
+      "n": 17,
+      "p50": 2757,
+      "p95": 4313,
+      "mean": 2832,
+      "max": 4313
+    },
+    "latencyEmployeeMs": {
+      "n": 8,
+      "p50": 2402,
+      "p95": 3799,
+      "mean": 2795,
+      "max": 3799
+    },
+    "latencyStrangerMs": {
+      "n": 9,
+      "p50": 3078,
+      "p95": 4313,
+      "mean": 2865,
+      "max": 4313
+    },
+    "logsPerPersonPerPassage": 0.27,
+    "exactlyOneLogPct": 24.6,
+    "duplicateLogs": 0,
+    "falseAccepts": 0,
+    "falseRejects": 3,
+    "logsInEmptyPassages": 0
+  },
+  "looks": {
+    "ENTRY": {
+      "looks": 148,
+      "failed": 3,
+      "startToStartMs": {
+        "n": 147,
+        "p50": 7981,
+        "p95": 8705,
+        "mean": 7594,
+        "max": 21266
+      },
+      "durationMs": {
+        "n": 148,
+        "p50": 4963,
+        "p95": 5648,
+        "mean": 4387,
+        "max": 5927
+      },
+      "captureMs": {
+        "n": 148,
+        "p50": 4054,
+        "p95": 4677,
+        "mean": 3404,
+        "max": 4773
+      },
+      "processingMs": {
+        "n": 145,
+        "p50": 4975,
+        "p95": 5584,
+        "mean": 4469,
+        "max": 5927
+      }
+    },
+    "EXIT": {
+      "looks": 184,
+      "failed": 4,
+      "startToStartMs": {
+        "n": 183,
+        "p50": 5981,
+        "p95": 6735,
+        "mean": 5947,
+        "max": 24078
+      },
+      "durationMs": {
+        "n": 184,
+        "p50": 2972,
+        "p95": 3554,
+        "mean": 2707,
+        "max": 4443
+      },
+      "captureMs": {
+        "n": 184,
+        "p50": 2315,
+        "p95": 2429,
+        "mean": 2002,
+        "max": 2446
+      },
+      "processingMs": {
+        "n": 180,
+        "p50": 2972,
+        "p95": 3461,
+        "mean": 2755,
+        "max": 4251
+      }
+    }
+  },
+  "cpu": {
+    "off": {
+      "n": 22,
+      "meanCores": 0.02,
+      "p95Cores": 0.07
+    },
+    "idle": {
+      "n": 44,
+      "meanCores": 0.55,
+      "p95Cores": 1.86
+    },
+    "busy": {
+      "n": 490,
+      "meanCores": 0.47,
+      "p95Cores": 1.44
+    }
+  },
+  "healthMs": {
+    "off": {
+      "n": 177,
+      "p50": 4,
+      "p95": 7,
+      "mean": 5,
+      "max": 10
+    },
+    "idle": {
+      "n": 306,
+      "p50": 4,
+      "p95": 400,
+      "mean": 45,
+      "max": 771
+    },
+    "busy": {
+      "n": 3513,
+      "p50": 4,
+      "p95": 361,
+      "mean": 40,
+      "max": 727
+    }
+  },
+  "hostLoad1": {
+    "off": {
+      "n": 22,
+      "p50": 323,
+      "p95": 366,
+      "mean": 328,
+      "max": 366
+    },
+    "idle": {
+      "n": 44,
+      "p50": 340,
+      "p95": 431,
+      "mean": 358,
+      "max": 460
+    },
+    "busy": {
+      "n": 490,
+      "p50": 316,
+      "p95": 382,
+      "mean": 319,
+      "max": 426
+    }
+  },
+  "pipeline": {
+    "perGate": {},
+    "logIssues": {
+      "total": 0,
+      "top": []
+    },
+    "credentialLinesInGatewayLog": 0
+  },
+  "phases": [
+    {
+      "name": "off",
+      "startMs": 1790506520138,
+      "endMs": 1790506565156
+    },
+    {
+      "name": "idle",
+      "startMs": 1790506570460,
+      "endMs": 1790506660820
+    },
+    {
+      "name": "busy",
+      "startMs": 1790506669945,
+      "endMs": 1790507690349
+    }
+  ],
+  "persons": [
+    {
+      "passageId": "scripted-entry/entry-001-A1",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-002-B1",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-003-C1",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-005-AB",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-005-AB",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 4313,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-entry/entry-007-A1h",
+      "gate": "ENTRY",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-009-ABC",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-009-ABC",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-009-ABC",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-011-A1",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-012-B1",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-013-C1",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-015-AB",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-015-AB",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-017-A1h",
+      "gate": "ENTRY",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": false,
+      "latencyMs": 3799,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-entry/entry-019-ABC",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-019-ABC",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-019-ABC",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-021-A1",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-022-B1",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-023-C1",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 2757,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-entry/entry-025-AB",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-025-AB",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-027-A1h",
+      "gate": "ENTRY",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-029-ABC",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-029-ABC",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 2259,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-entry/entry-029-ABC",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-031-A1",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-032-B1",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-033-C1",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-035-AB",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-035-AB",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-037-A1h",
+      "gate": "ENTRY",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-039-ABC",
+      "gate": "ENTRY",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-039-ABC",
+      "gate": "ENTRY",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-entry/entry-039-ABC",
+      "gate": "ENTRY",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-001-A1",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "GRANTED",
+      "correct": true,
+      "latencyMs": 2647,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-002-B1",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-003-C1",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-005-AB",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-005-AB",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-007-A1h",
+      "gate": "EXIT",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": false,
+      "latencyMs": 2402,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-009-ABC",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-009-ABC",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 4065,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-009-ABC",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-011-A1",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-012-B1",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 3118,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-013-C1",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 1094,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-015-AB",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "GRANTED",
+      "correct": true,
+      "latencyMs": 3635,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-015-AB",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-017-A1h",
+      "gate": "EXIT",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-019-ABC",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "GRANTED",
+      "correct": true,
+      "latencyMs": 1991,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-019-ABC",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-019-ABC",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-021-A1",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "GRANTED",
+      "correct": true,
+      "latencyMs": 2250,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-022-B1",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-023-C1",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-025-AB",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-025-AB",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-027-A1h",
+      "gate": "EXIT",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": false,
+      "latencyMs": 2086,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-029-ABC",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-029-ABC",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 3924,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-029-ABC",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-031-A1",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-032-B1",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 3078,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-033-C1",
+      "gate": "EXIT",
+      "label": "C",
+      "kind": "stranger",
+      "decided": true,
+      "outcome": "DENIED",
+      "correct": true,
+      "latencyMs": 1177,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-035-AB",
+      "gate": "EXIT",
+      "label": "A",
+      "kind": "employee",
+      "decided": true,
+      "outcome": "GRANTED",
+      "correct": true,
+      "latencyMs": 3553,
+      "logs": 1
+    },
+    {
+      "passageId": "scripted-exit/exit-035-AB",
+      "gate": "EXIT",
+      "label": "B",
+      "kind": "stranger",
+      "decided": false,
+      "logs": 0
+    },
+    {
+      "passageId": "scripted-exit/exit-037-A1h",
+      "gate": "EXIT",
+      "label": "Ah",
+      "kind": "employee",
+      "decided": false,
+      "logs": 0
+    }
+  ],
+  "logsOutsidePassages": 0
+}

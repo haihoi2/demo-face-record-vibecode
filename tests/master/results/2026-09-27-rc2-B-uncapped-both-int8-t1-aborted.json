@@ -1,0 +1,20 @@
+{
+ "name": "rc2-B-uncapped-both-int8-t1",
+ "aborted": "host load 7.63 > 7: aborting",
+ "phaseReached": "idle (empty scene, legacy watcher on, both gates shadow)",
+ "gatewayCoresWhileRunning": {
+  "n": 21,
+  "mean": 3.2,
+  "max": 4.41
+ },
+ "hostLoad1": {
+  "start": 4.23,
+  "min": 2.67,
+  "max": 7.63
+ },
+ "healthMs": {
+  "p50": 5,
+  "p95": 295,
+  "max": 850
+ }
+}

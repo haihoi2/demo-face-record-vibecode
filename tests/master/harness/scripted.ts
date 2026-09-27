@@ -246,6 +246,15 @@ function concat(files: string[], outFile: string, listFile: string) {
   writeFileSync(listFile, files.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join("\n") + "\n");
   const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", "-tag:v", "hvc1", outFile]);
   if (r.status !== 0) throw new Error(`concat failed: ${String(r.stderr).slice(-300)}`);
+  // The output must hold every input frame: on 2026-09-26 a slot still being
+  // rendered was concatenated and the exit sequence silently lost its last 50 s.
+  const count = (f: string) => {
+    const out = spawnSync(FFMPEG, ["-hide_banner", "-i", f, "-map", "0:v", "-c", "copy", "-f", "null", "-"], { encoding: "utf8" });
+    return Number(/frame=\s*(\d+)/.exec(String(out.stderr).split("frame=").length > 1 ? "frame=" + String(out.stderr).split("frame=").pop() : "")?.[1] ?? NaN);
+  };
+  const expected = files.reduce((n, f) => n + count(f), 0);
+  const got = count(outFile);
+  if (got !== expected) throw new Error(`concat of ${basename(outFile)} has ${got} frames, inputs have ${expected}`);
 }
 
 function parseArgs(argv: string[]) {
@@ -304,7 +313,7 @@ export async function main(argv = process.argv.slice(2)) {
       for (const slot of Object.values(SLOT_TYPES)) {
         if (slot.faces.length === 0 && o !== 0) continue; // an empty scene has no phase
         const file = join(out, "slots", slotFile(gateKey, slot.id, o));
-        if (existsSync(file) && statSync(file).size > 0) continue; // resumable / parallel runs
+        if (existsSync(file) && statSync(file).size > 0) continue; // resumable / parallel runs (assemble only after all renders exit)
         const t0 = Date.now();
         await renderSlot(g, slot, faces, bg, file, o);
         console.log(`[scripted] ${gateKey} ${slot.id} +${o}s rendered in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
