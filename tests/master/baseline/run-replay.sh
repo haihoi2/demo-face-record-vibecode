@@ -66,7 +66,7 @@ cleanup() {
   docker rm -f "$SSE" "health-$SUFFIX" >/dev/null 2>&1
   docker logs "$GW" > "$OUT/gateway.log" 2>&1
   docker rm -f -v "$GW" "$PG" >/dev/null 2>&1
-  HARNESS_SUFFIX=$SUFFIX "$HARNESS" down >/dev/null 2>&1
+  HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" down >/dev/null 2>&1
 }
 trap cleanup EXIT
 
@@ -125,7 +125,7 @@ if [ "${MT_SEED_GALLERY:-}" = live ]; then
 fi
 
 log "harness up"
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" up
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" up
 collect setup --clips /clips/clips.json --state /out/state.json --rtsp-base "rtsp://mediamtx-$SUFFIX:8554" "${ROI_ARGS[@]}"
 
 # Samplers: gateway CPU (docker stats, ~2 s), host load average, /api/health latency (250 ms).
@@ -155,8 +155,8 @@ collect watch --off
 T0=$(now_ms); sleep "$OFF_S"; PHASES+=("$(phase off "$T0" "$(now_ms)")")
 
 log "phase idle (${IDLE_S}s): empty scene, watchers on"
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish entry "$CLIPS_DIR/entry-empty.mp4" loop >/dev/null
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish exit "$CLIPS_DIR/exit-empty.mp4" loop >/dev/null
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish entry "$CLIPS_DIR/entry-empty.mp4" loop >/dev/null
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish exit "$CLIPS_DIR/exit-empty.mp4" loop >/dev/null
 sleep 3
 watch_on
 T0=$(now_ms)
@@ -168,16 +168,16 @@ docker rm -f "$SSE" >/dev/null 2>&1 || true
 collect watch --off
 
 log "phase busy: passage sequence, published once"
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" stop-publish entry
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" stop-publish exit
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" stop-publish entry
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" stop-publish exit
 sleep 2
 DUR_S="$(node -e 'const d=require(process.argv[1]);console.log(Math.max(...d.clips.map(c=>c.durationS)))' "$CLIPS_DIR/clips.json")"
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish entry "$CLIPS_DIR/entry-sequence.mp4" once >/dev/null
-HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish exit "$CLIPS_DIR/exit-sequence.mp4" once >/dev/null
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish entry "$CLIPS_DIR/entry-sequence.mp4" once >/dev/null
+HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" publish exit "$CLIPS_DIR/exit-sequence.mp4" once >/dev/null
 READY_ENTRY=""; READY_EXIT=""
 for _ in $(seq 1 30); do
-  READY_ENTRY="$(HARNESS_SUFFIX=$SUFFIX "$HARNESS" ready entry 2>/dev/null || true)"
-  READY_EXIT="$(HARNESS_SUFFIX=$SUFFIX "$HARNESS" ready exit 2>/dev/null || true)"
+  READY_ENTRY="$(HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" ready entry 2>/dev/null || true)"
+  READY_EXIT="$(HARNESS_SUFFIX=$SUFFIX HARNESS_IMAGE=$IMAGE "$HARNESS" ready exit 2>/dev/null || true)"
   case "$READY_ENTRY$READY_EXIT" in *not-ready*|"") sleep 0.5 ;; *) break ;; esac
 done
 log "ready ENTRY=$READY_ENTRY EXIT=$READY_EXIT; sequence ${DUR_S}s"
