@@ -11,20 +11,24 @@
  * two passages), entry-empty.mp4 / exit-empty.mp4, and clips.json.
  *
  * Labels: who comes from the legacy access log (WEAK - it is the system being
- * measured). firstUsableS is MEASURED here: the first sampled frame (5 fps)
- * with a clear face >= 60 px, found with a larger detector input than
- * production so small-but-usable faces on the 4K entry camera are not missed.
+ * measured); when the detector sees more distinct usable faces than the log
+ * named, the extra people are added as strangers (weak). firstUsableS is
+ * MEASURED per identity: the first sampled frame (5 fps) with that clear face
+ * >= 60 px, found with a larger detector input than production. Also writes
+ * usable-areas.json: where usable faces appear per gate (gate-area suggestion).
  * Review and upgrade labels to "verified" by hand where possible.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { extractFaces } from "../../../src/server/faceEmbedding.ts";
+import { cosineSimilarity, extractFaces } from "../../../src/server/faceEmbedding.ts";
 import type { ClipTruth, GroundTruth, PersonTruth } from "../lib/groundTruth.ts";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const SAMPLE_FPS = 5;
 const MIN_PX = Number(process.env.FACE_MIN_SIZE_PX || 60);
+/** Same person on the same camera scores 0.50-0.62 on this site; strangers <= 0.15. */
+const SAME_PERSON_COSINE = 0.4;
 
 interface Probe {
   durationS: number;
@@ -69,20 +73,51 @@ function splitJpegs(buf: Buffer): Buffer[] {
   return out;
 }
 
-async function scanFirstUsable(file: string): Promise<{ firstUsableS: number | null; maxUsableFaces: number }> {
+export interface UsableScan {
+  /** First usable moment per distinct face identity in the clip, seconds, ascending. */
+  identityFirstUsableS: number[];
+  maxUsableFaces: number;
+  /** Usable face boxes as fractions of the frame [x1, y1, x2, y2] (no identity). */
+  boxes: Array<[number, number, number, number]>;
+}
+
+/**
+ * Usable (clear, >= 60 px) faces sampled at SAMPLE_FPS, grouped into
+ * identities by cosine against each group's first embedding (in memory only,
+ * never written). Gives a per-person first-usable time and a people count
+ * that does not depend on what the legacy system logged.
+ */
+async function scanUsable(file: string, width: number, height: number): Promise<UsableScan> {
   const r = spawnSync(FFMPEG, ["-hide_banner", "-loglevel", "error", "-i", file, "-an", "-vf", `fps=${SAMPLE_FPS}`, "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1"], {
     maxBuffer: 2 * 1024 * 1024 * 1024,
   });
   const frames = splitJpegs(r.stdout || Buffer.alloc(0));
-  let first: number | null = null;
+  const groups: Array<{ ref: Float32Array; firstS: number }> = [];
+  const boxes: UsableScan["boxes"] = [];
   let maxFaces = 0;
   for (const [i, jpeg] of frames.entries()) {
     const faces = await extractFaces(jpeg);
     const usable = faces.filter((f: any) => f.clear && Math.min(f.box[2] - f.box[0], f.box[3] - f.box[1]) >= MIN_PX);
-    if (usable.length > 0 && first === null) first = i / SAMPLE_FPS;
     maxFaces = Math.max(maxFaces, usable.length);
+    for (const f of usable as any[]) {
+      boxes.push([f.box[0] / width, f.box[1] / height, f.box[2] / width, f.box[3] / height]);
+      const g = groups.find((x) => cosineSimilarity(x.ref, f.embedding) >= SAME_PERSON_COSINE);
+      if (!g) groups.push({ ref: f.embedding, firstS: i / SAMPLE_FPS });
+    }
   }
-  return { firstUsableS: first, maxUsableFaces: maxFaces };
+  return { identityFirstUsableS: groups.map((g) => g.firstS).sort((a, b) => a - b), maxUsableFaces: maxFaces, boxes };
+}
+
+/** Percentile box (fractions) covering where usable faces were seen: the gate-area suggestion. */
+export function usableArea(boxes: UsableScan["boxes"], margin = 0.04) {
+  if (boxes.length === 0) return null;
+  const q = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
+  const x1 = Math.max(0, q(boxes.map((b) => b[0]), 0.02) - margin);
+  const y1 = Math.max(0, q(boxes.map((b) => b[1]), 0.02) - margin);
+  const x2 = Math.min(1, q(boxes.map((b) => b[2]), 0.98) + margin);
+  const y2 = Math.min(1, q(boxes.map((b) => b[3]), 0.98) + margin);
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  return { x: r4(x1), y: r4(y1), w: r4(x2 - x1), h: r4(y2 - y1), samples: boxes.length };
 }
 
 function concat(files: string[], out: string) {
@@ -101,6 +136,7 @@ async function main() {
   const { candidates } = JSON.parse(readFileSync(candidatesPath, "utf8"));
   const files = readdirSync(dir).filter((f) => /^\d{3}-(entry|exit)-\d+-\d{8}T\d{6}Z\.mp4$/.test(f)).sort();
   const clips: ClipTruth[] = [];
+  const areas: Record<string, ReturnType<typeof usableArea>> = {};
   const now = new Date();
   for (const gateKey of ["entry", "exit"] as const) {
     const mine = files.filter((f) => f.includes(`-${gateKey}-`));
@@ -122,16 +158,23 @@ async function main() {
     const order: string[] = [];
     const passages: ClipTruth["passages"] = [];
     let t = 0;
+    const allBoxes: UsableScan["boxes"] = [];
     for (const [i, { file, c, p }] of withPeople.entries()) {
-      const scan = await scanFirstUsable(join(dir, file));
+      const scan = await scanUsable(join(dir, file), p.width, p.height);
+      allBoxes.push(...scan.boxes);
+      const times = scan.identityFirstUsableS;
+      // People: the legacy log's employees + strangers, or more when the detector saw more faces.
+      const granted = c.grantedEmployeeIds as string[];
+      const logged = granted.length + Number(c.deniedLogs || 0);
+      const extra = Math.max(0, times.length - logged);
+      const at = (k: number) => (times.length ? t + (times[Math.min(k, times.length - 1)] ?? times[0]) : null);
       const people: PersonTruth[] = [];
-      for (const [k, emp] of (c.grantedEmployeeIds as string[]).entries()) {
-        people.push({ label: `e${k + 1}`, who: { employeeId: emp }, firstUsableS: scan.firstUsableS === null ? null : t + scan.firstUsableS, expected: "GRANTED", labelQuality: "weak" });
+      let k = 0;
+      for (const emp of granted) people.push({ label: `e${people.length + 1}`, who: { employeeId: emp }, firstUsableS: at(k++), expected: "GRANTED", labelQuality: "weak" });
+      for (let d = 0; d < Number(c.deniedLogs || 0) + extra; d++) {
+        people.push({ label: `s${d + 1}`, who: "stranger", firstUsableS: at(k++), expected: "DENIED", labelQuality: "weak" });
       }
-      for (let k = 0; k < c.deniedLogs; k++) {
-        people.push({ label: `s${k + 1}`, who: "stranger", firstUsableS: scan.firstUsableS === null ? null : t + scan.firstUsableS, expected: "DENIED", labelQuality: "weak" });
-      }
-      passages.push({ id: `${file.replace(/\.mp4$/, "")}`, startS: t, endS: t + p.durationS, people, tags: [c.peopleBucket, c.outcome, c.light, `usable-faces-max:${scan.maxUsableFaces}`] });
+      passages.push({ id: `${file.replace(/\.mp4$/, "")}`, startS: t, endS: t + p.durationS, people, tags: [c.peopleBucket, c.outcome, c.light, `usable-identities:${times.length}`, `logged:${logged}`] });
       order.push(join(dir, file));
       t += p.durationS;
       if (i < withPeople.length - 1) {
@@ -139,8 +182,9 @@ async function main() {
         order.push(filler);
         t += fillerS;
       }
-      console.log(`[nvr-truth] ${file}: ${people.length} weak label(s), first usable ${scan.firstUsableS ?? "none"} s, max usable faces ${scan.maxUsableFaces}`);
+      console.log(`[nvr-truth] ${file}: logged ${logged}, usable identities ${times.length}, first usable ${times[0] ?? "none"} s`);
     }
+    areas[gateKey] = usableArea(allBoxes);
     concat(order, join(dir, `${gateKey}-sequence.mp4`));
     const p0 = withPeople[0].p;
     clips.push({
@@ -166,6 +210,8 @@ async function main() {
   const out = join(dir, "clips.json");
   if (existsSync(out)) console.warn(`[nvr-truth] overwriting ${out}`);
   writeFileSync(out, JSON.stringify(doc, null, 2), { mode: 0o600 });
+  writeFileSync(join(dir, "usable-areas.json"), JSON.stringify(areas, null, 2), { mode: 0o600 });
+  console.log(`[nvr-truth] usable-face areas (fractions): ${JSON.stringify(areas)}`);
   console.log(`[nvr-truth] ${clips.length} sequence(s), ${clips.reduce((n, c) => n + c.passages.filter((p) => p.people.length).length, 0)} passages -> ${out}`);
 }
 

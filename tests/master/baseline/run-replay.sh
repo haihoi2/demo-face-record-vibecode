@@ -3,6 +3,13 @@
 #
 #   tests/master/baseline/run-replay.sh [--name legacy] [--clips-dir /data/test-clips/scripted]
 #                                       [--db pg|sqlite] [--off-s 45] [--idle-s 90]
+#                                       [--watchers on|off] [--roi-entry x,y,w,h] [--roi-exit x,y,w,h]
+#
+#   --watchers off   keep the legacy watcher off (shadow runs: pipeline cost and decisions alone)
+#   --roi-*          gate area as fractions, set through the stream PUT API
+#   MT_SEED_GALLERY=live  copy employees (pseudonymised: id only, no names/photos) and face
+#                    templates from the live database READ-ONLY (COPY ... TO STDOUT) into the
+#                    throwaway tmpfs PostgreSQL, so real footage is matched against the real gallery
 #
 # Environment passed through to the gateway: PIPELINE_MODE_ENTRY, PIPELINE_MODE_EXIT
 # (acceptance runs of the new pipeline), FACE_DETECT_SIZE, FACE_MIN_SIZE_PX.
@@ -20,7 +27,7 @@
 # JSON holds passage ids and fixture labels only, no names or employee ids.
 set -euo pipefail
 
-NAME=legacy; CLIPS_DIR=/data/test-clips/scripted; DB=pg; OFF_S=45; IDLE_S=90
+NAME=legacy; CLIPS_DIR=/data/test-clips/scripted; DB=pg; OFF_S=45; IDLE_S=90; WATCHERS=on; ROI_ARGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) NAME="$2"; shift 2 ;;
@@ -28,6 +35,9 @@ while [ $# -gt 0 ]; do
     --db) DB="$2"; shift 2 ;;
     --off-s) OFF_S="$2"; shift 2 ;;
     --idle-s) IDLE_S="$2"; shift 2 ;;
+    --watchers) WATCHERS="$2"; shift 2 ;;
+    --roi-entry) ROI_ARGS+=(--roi-entry "$2"); shift 2 ;;
+    --roi-exit) ROI_ARGS+=(--roi-exit "$2"); shift 2 ;;
     *) echo "unknown arg $1" >&2; exit 2 ;;
   esac
 done
@@ -83,12 +93,29 @@ docker run -d --name "$GW" --network "$NET" -p "127.0.0.1:$PORT:3000" --cpus 2 -
   -e PIPELINE_MODE_ENTRY="${PIPELINE_MODE_ENTRY:-}" -e PIPELINE_MODE_EXIT="${PIPELINE_MODE_EXIT:-}" \
   ${FACE_DETECT_SIZE:+-e FACE_DETECT_SIZE=$FACE_DETECT_SIZE} ${FACE_MIN_SIZE_PX:+-e FACE_MIN_SIZE_PX=$FACE_MIN_SIZE_PX} \
   -e DATABASE_URL="$DBURL" -e DATA_DIR=/tmp/v "$IMAGE" npx tsx server.ts >/dev/null
-for _ in $(seq 1 120); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
-sleep 6
+wait_health() { for _ in $(seq 1 120); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 1; done; sleep 6; }
+wait_health
+
+if [ "${MT_SEED_GALLERY:-}" = live ]; then
+  [ "$DB" = pg ] || { echo "MT_SEED_GALLERY needs --db pg" >&2; exit 1; }
+  log "seeding the gallery from the live database (read-only COPY, pseudonymised employees)"
+  docker stop "$GW" >/dev/null
+  docker exec smartface-postgres-18 psql -U smartface_user -d smartface_db -At -c \
+    "COPY (SELECT id, 'MT-' || id, 'MT-' || id, NULL, NULL, NULL, \"registeredAt\", \"accessLevel\" FROM employees) TO STDOUT" \
+    | docker exec -i "$PG" psql -q -U itest -d itest -c \
+    "COPY employees (id, name, \"employeeCode\", department, position, \"photoUrl\", \"registeredAt\", \"accessLevel\") FROM STDIN"
+  docker exec smartface-postgres-18 psql -U smartface_user -d smartface_db -At -c \
+    "COPY (SELECT id, \"employeeId\", embedding, dims, \"modelTag\", source, quality, \"capturedAt\", \"sourceLogId\", \"streamId\" FROM face_templates) TO STDOUT" \
+    | docker exec -i "$PG" psql -q -U itest -d itest -c \
+    "COPY face_templates (id, \"employeeId\", embedding, dims, \"modelTag\", source, quality, \"capturedAt\", \"sourceLogId\", \"streamId\") FROM STDIN"
+  log "seeded: $(docker exec "$PG" psql -At -U itest -d itest -c 'select count(*) from employees')/$(docker exec "$PG" psql -At -U itest -d itest -c 'select count(*) from face_templates') employees/templates"
+  docker start "$GW" >/dev/null
+  wait_health
+fi
 
 log "harness up"
 HARNESS_SUFFIX=$SUFFIX "$HARNESS" up
-collect setup --clips /clips/clips.json --state /out/state.json --rtsp-base "rtsp://mediamtx-$SUFFIX:8554"
+collect setup --clips /clips/clips.json --state /out/state.json --rtsp-base "rtsp://mediamtx-$SUFFIX:8554" "${ROI_ARGS[@]}"
 
 # CPU sampler: epoch-ms,cpu% of the gateway container, ~every 2 s.
 ( while true; do
@@ -97,6 +124,7 @@ collect setup --clips /clips/clips.json --state /out/state.json --rtsp-base "rts
     sleep 1
   done ) & CPU_PID=$!
 
+watch_on() { if [ "$WATCHERS" = on ]; then collect watch --on --interval 3 --frames 1; else collect watch --off; fi; }
 phase() { echo "{\"name\":\"$1\",\"startMs\":$2,\"endMs\":$3}"; }
 PHASES=()
 
@@ -108,11 +136,11 @@ log "phase idle (${IDLE_S}s): empty scene, watchers on"
 HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish entry "$CLIPS_DIR/entry-empty.mp4" loop >/dev/null
 HARNESS_SUFFIX=$SUFFIX "$HARNESS" publish exit "$CLIPS_DIR/exit-empty.mp4" loop >/dev/null
 sleep 3
-collect watch --on --interval 3 --frames 1
+watch_on
 T0=$(now_ms)
 docker run -d --name "$SSE" --network "$NET" --cpus 0.5 --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$WT/tests/master:/app/tests/master:ro" -v "$OUT:/out" -e APP_URL="http://$GW:3000" -e OPERATOR_TOKEN=integration-operator-token \
-  "$IMAGE" node --import tsx tests/master/baseline/collect.ts record --seconds "$IDLE_S" --out /out/sse-idle.jsonl >/dev/null
+  "$IMAGE" node --import tsx tests/master/baseline/collect.ts record --seconds "$IDLE_S" --poll-watch 1000 --out /out/sse-idle.jsonl >/dev/null
 sleep "$IDLE_S"; PHASES+=("$(phase idle "$T0" "$(now_ms)")")
 docker rm -f "$SSE" >/dev/null 2>&1 || true
 collect watch --off
@@ -131,12 +159,12 @@ for _ in $(seq 1 30); do
   case "$READY_ENTRY$READY_EXIT" in *not-ready*|"") sleep 0.5 ;; *) break ;; esac
 done
 log "ready ENTRY=$READY_ENTRY EXIT=$READY_EXIT; sequence ${DUR_S}s"
-collect watch --on --interval 3 --frames 1
+watch_on
 T0=$(now_ms)
 REC_S=$(( ${DUR_S%.*} + 20 ))
 docker run -d --name "$SSE" --network "$NET" --cpus 0.5 --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$WT/tests/master:/app/tests/master:ro" -v "$OUT:/out" -e APP_URL="http://$GW:3000" -e OPERATOR_TOKEN=integration-operator-token \
-  "$IMAGE" node --import tsx tests/master/baseline/collect.ts record --seconds "$REC_S" --out /out/sse-busy.jsonl >/dev/null
+  "$IMAGE" node --import tsx tests/master/baseline/collect.ts record --seconds "$REC_S" --poll-watch 1000 --out /out/sse-busy.jsonl >/dev/null
 sleep "$REC_S"; PHASES+=("$(phase busy "$T0" "$(now_ms)")")
 docker rm -f "$SSE" >/dev/null 2>&1 || true
 collect watch --off
@@ -144,7 +172,8 @@ kill "$CPU_PID" 2>/dev/null || true; CPU_PID=""
 
 ( IFS=,; echo "[${PHASES[*]}]" ) > "$OUT/phases.json"
 cat "$OUT/sse-idle.jsonl" "$OUT/sse-busy.jsonl" > "$OUT/sse.jsonl" 2>/dev/null || true
-collect analyze --clips /clips/clips.json --state /out/state.json --ready "ENTRY=$READY_ENTRY,EXIT=$READY_EXIT" \
+docker logs "$GW" > "$OUT/gateway.log" 2>&1
+collect analyze --gateway-log /out/gateway.log --clips /clips/clips.json --state /out/state.json --ready "ENTRY=$READY_ENTRY,EXIT=$READY_EXIT" \
   --sse /out/sse.jsonl --cpu /out/cpu.csv --phases /out/phases.json --decisions "${MT_DECISIONS:-logs}" \
   --name "$NAME" --out "/out/$NAME.json" --md "/out/$NAME.md"
 log "results in $OUT"

@@ -9,11 +9,13 @@
  *
  * Commands
  *   setup   --clips <clips.json> --state <state.json> [--rtsp-base rtsp://mediamtx-rt-mt:8554]
+ *           [--roi-entry x,y,w,h] [--roi-exit x,y,w,h]   gate area as fractions (stream PUT API)
  *           enrol the fixtures, point both gates at the harness paths "entry" / "exit"
  *   watch   --on|--off [--interval 3] [--frames 1]
- *   record  --seconds N --out <sse.jsonl>        capture watcher SSE events
+ *   record  --seconds N --out <sse.jsonl> [--poll-watch 1000]   capture SSE events (+ watcher runtime polls)
  *   analyze --clips <clips.json> --state <state.json> --ready ENTRY=<iso>,EXIT=<iso>
  *           [--sse sse.jsonl] [--cpu cpu.csv] [--phases phases.json] --name legacy --out <m.json> [--md <m.md>]
+ *           [--gateway-log <file>]   pipeline issue lines + credential scan
  *           [--decisions logs|shadow]   shadow = score the pipeline_shadow_result SSE stream
  *                                       (shadow mode writes no access logs by design)
  *
@@ -26,6 +28,7 @@ import { api, BASE_URL, ensureFixtureCatalog, FIXTURE_DEPARTMENT, FIXTURE_POSITI
 import { loadGroundTruth, type GroundTruth } from "../lib/groundTruth.ts";
 import {
   cpuByPhase,
+  distribution,
   gateMetrics,
   lookStats,
   metricsTable,
@@ -110,6 +113,15 @@ async function setup(args: Args) {
   });
   const cfg = await postJson("/api/camera-streams/config", { entryGate: gatePatch("entry", streams.ENTRY), exitGate: gatePatch("exit", streams.EXIT) });
   if (cfg.status !== 200) throw new Error(`camera config: HTTP ${cfg.status} ${cfg.text.slice(0, 300)}`);
+  // Gate area (fractions) through the per-stream PUT API, as the UI editor does.
+  for (const gate of ["entry", "exit"] as const) {
+    const raw = args[`roi-${gate}`];
+    if (!raw || raw === true) continue;
+    const [x, y, w, h] = String(raw).split(",").map(Number);
+    const put = await api(`/api/camera-streams/${gate}/streams/mt-${gate}`, { method: "PUT", body: JSON.stringify({ roi: { x, y, w, h } }) });
+    if (put.status !== 200) throw new Error(`roi ${gate}: HTTP ${put.status} ${put.text.slice(0, 200)}`);
+    console.log(`[collect] ${gate} gate area set to ${JSON.stringify(put.body?.stream?.roi ?? null)}`);
+  }
   for (const gate of ["entry", "exit"]) {
     const s = await api(`/api/camera-streams/${gate}/streams`);
     const ids = (s.body?.streams || []).map((x: any) => x.id);
@@ -149,6 +161,19 @@ async function record(args: Args) {
   const decoder = new TextDecoder();
   let buf = "";
   let count = 0;
+  const pollMs = Number(args["poll-watch"] || 0);
+  const poller = pollMs > 0
+    ? setInterval(async () => {
+        try {
+          const r = await api("/api/camera-streams/watch");
+          if (r.status !== 200) return;
+          const watchers = (r.body.watchers || []).map((w: any) => ({ gate: w.gate, pipelineMode: w.pipelineMode, pipelineState: w.pipelineState, pipelineStats: w.pipelineStats }));
+          appendFileSync(out, JSON.stringify({ receivedAtMs: Date.now(), event: "watch_poll", data: { watchers } }) + "\n");
+        } catch {
+          /* next tick */
+        }
+      }, pollMs)
+    : null;
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -169,6 +194,7 @@ async function record(args: Args) {
     if (err?.name !== "AbortError") throw err;
   } finally {
     clearTimeout(timer);
+    if (poller) clearInterval(poller);
   }
   console.log(`[collect] recorded ${count} SSE event(s) in ${seconds} s`);
 }
@@ -257,6 +283,72 @@ export function shadowDecisions(sse: any[]): LogObs[] {
     }));
 }
 
+/**
+ * Shadow-pipeline figures: processed fps and loop time from the watcher-runtime
+ * polls, outcomes / embeddings per decision / self-reported latency from the
+ * pipeline_shadow_result events, and issue lines from the gateway log.
+ */
+export function pipelineSummary(sse: any[], busy: PhaseWindow | undefined, gatewayLog: string | null) {
+  const inBusy = (t: number) => !busy || (t >= busy.startMs && t < busy.endMs);
+  const perGate: Record<string, unknown> = {};
+  for (const gate of ["ENTRY", "EXIT"]) {
+    const polls = sse
+      .filter((e) => e.event === "watch_poll" && inBusy(e.receivedAtMs))
+      .map((e) => ({ t: e.receivedAtMs, w: (e.data.watchers || []).find((w: any) => w.gate === gate) }))
+      .filter((x) => x.w?.pipelineStats);
+    const results = sse.filter((e) => e.event === "pipeline_shadow_result" && e.data?.gate === gate && inBusy(e.receivedAtMs)).map((e) => e.data);
+    if (polls.length === 0 && results.length === 0) continue;
+    let fps: number | null = null;
+    if (polls.length >= 2) {
+      const a = polls[0];
+      const b = polls[polls.length - 1];
+      const df = Number(b.w.pipelineStats.framesProcessed) - Number(a.w.pipelineStats.framesProcessed);
+      fps = b.t > a.t ? Math.round((df * 10000) / (b.t - a.t)) / 10 : null;
+    }
+    const loops = polls.map((p) => Number(p.w.pipelineStats.lastLoopMs)).filter((v) => Number.isFinite(v));
+    const decided = results.filter((r) => r.outcome !== "insufficient");
+    const selfLat = results.filter((r) => r.outcome !== "insufficient" && Number.isFinite(r.firstUsableAtMs)).map((r) => r.decidedAtMs - r.firstUsableAtMs);
+    const basis: Record<string, number> = {};
+    for (const r of results) basis[r.basis || "?"] = (basis[r.basis || "?"] || 0) + 1;
+    perGate[gate] = {
+      polls: polls.length,
+      fpsProcessed: fps,
+      loopMs: distribution(loops),
+      outcomes: {
+        employee: results.filter((r) => r.outcome === "employee").length,
+        stranger: results.filter((r) => r.outcome === "stranger").length,
+        insufficient: results.filter((r) => r.outcome === "insufficient").length,
+      },
+      basis,
+      embeddingsPerDecision: distribution(decided.map((r) => Number(r.framesUsed) || 0)),
+      framesSeenPerDecision: distribution(decided.map((r) => Number(r.framesSeen) || 0)),
+      selfLatencyMs: distribution(selfLat),
+      reconnectsMax: Math.max(0, ...polls.map((p) => Number(p.w.pipelineState?.reconnects) || 0)),
+      loopErrorsMax: Math.max(0, ...polls.map((p) => (p.w.pipelineStats.lastError ? 1 : 0))),
+      statusSeen: Array.from(new Set(polls.map((p) => p.w.pipelineState?.status).filter(Boolean))),
+    };
+  }
+  const issues = new Map<string, number>();
+  let credentialLines = 0;
+  if (gatewayLog) {
+    let text = "";
+    try {
+      text = readFileSync(gatewayLog, "utf8");
+    } catch {
+      /* no log */
+    }
+    for (const line of text.split("\n")) {
+      if (/rtsp:\/\/[^\s"'/@]+:[^\s"'/@]+@/i.test(line)) credentialLines++;
+      if (!/\[Pipeline (ENTRY|EXIT)\]/.test(line)) continue;
+      if (/\] shadow \{|Chạy chế độ|Đã dừng luồng cũ/.test(line)) continue;
+      const key = line.replace(/rtsp:\/\/[^\s"']*/gi, "rtsp://<redacted>").replace(/\d+/g, "N").slice(0, 140);
+      issues.set(key, (issues.get(key) || 0) + 1);
+    }
+  }
+  const top = [...issues.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([text, count]) => ({ text, count }));
+  return { perGate, logIssues: { total: [...issues.values()].reduce((a, b) => a + b, 0), top }, credentialLinesInGatewayLog: credentialLines };
+}
+
 function readCpuCsv(file: string): CpuSample[] {
   try {
     return readFileSync(file, "utf8")
@@ -302,6 +394,9 @@ async function analyze(args: Args) {
   const cpu = args.cpu ? readCpuCsv(String(args.cpu)) : [];
   const phases: PhaseWindow[] = args.phases ? JSON.parse(readFileSync(String(args.phases), "utf8")) : [];
 
+  const busy = phases.find((p) => p.name === "busy");
+  const pipeline = pipelineSummary(sse, busy, args["gateway-log"] ? String(args["gateway-log"]) : null);
+
   const perGate: Record<string, ReturnType<typeof gateMetrics>["metrics"]> = {};
   const persons: any[] = [];
   for (const gate of ["ENTRY", "EXIT"] as Gate[]) {
@@ -323,6 +418,7 @@ async function analyze(args: Args) {
     overall: all.metrics,
     looks: { ENTRY: lookStats(looks, "ENTRY"), EXIT: lookStats(looks, "EXIT") },
     cpu: cpuByPhase(cpu, phases),
+    pipeline,
     phases,
     // Per-person rows carry passage ids and labels only - no employee ids or names.
     persons: persons.map(({ passageId, gate, label, kind, decided, outcome, correct, latencyMs, logs: n }) => ({ passageId, gate, label, kind, decided, outcome, correct, latencyMs, logs: n })),
@@ -336,7 +432,7 @@ async function analyze(args: Args) {
     const s = (v: number | null) => (v === null ? "n/a" : `${(v / 1000).toFixed(2)} s`);
     return `| ${g} | ${l.looks} | ${l.failed} | ${s(l.startToStartMs.p50)} / ${s(l.startToStartMs.p95)} | ${s(l.captureMs.p50)} | ${s(l.processingMs.p50)} |`;
   });
-  const md = [
+  let md = [
     `### ${name} (${result.generatedAt})`,
     "",
     table,
@@ -350,6 +446,15 @@ async function analyze(args: Args) {
     ...lookRows,
     "",
   ].join("\n");
+  const pRows = (["ENTRY", "EXIT"] as const).filter((g) => (pipeline.perGate as any)[g]).map((g) => {
+    const x = (pipeline.perGate as any)[g];
+    const s2 = (v: number | null) => (v === null || v === undefined ? "n/a" : `${v}`);
+    return `| ${g} | ${s2(x.fpsProcessed)} | ${x.outcomes.employee}/${x.outcomes.stranger}/${x.outcomes.insufficient} | ${s2(x.embeddingsPerDecision.mean)} (p50 ${s2(x.embeddingsPerDecision.p50)}) | ${s2(x.loopMs.p50)} / ${s2(x.loopMs.p95)} ms | ${s2(x.selfLatencyMs.p50)} / ${s2(x.selfLatencyMs.p95)} ms | ${x.reconnectsMax} | ${x.loopErrorsMax} |`;
+  });
+  const pMd = pRows.length
+    ? ["", "| Pipeline gate | frames processed/s | employee/stranger/insufficient | embeddings per decision | loop time p50 / p95 | self-reported first-usable -> decision p50 / p95 | reconnects | loop errors |", "|---|---|---|---|---|---|---|---|", ...pRows, "", `Pipeline log lines (errors/warnings, redacted): ${pipeline.logIssues.total}${pipeline.logIssues.top.length ? " - " + pipeline.logIssues.top.map((t: any) => `${t.count}x ${t.text}`).join("; ") : ""}`, ""].join("\n")
+    : "";
+  md = md + pMd;
   if (args.md) writeFileSync(String(args.md), md);
   console.log(md);
 }

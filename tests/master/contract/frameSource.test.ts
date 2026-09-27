@@ -194,7 +194,11 @@ describe("pipeline-contract: FrameSource over the replay harness", () => {
       const perSecond = new Map<number, number>();
       for (const a of arrivals) perSecond.set(Math.floor(a / 1000), (perSecond.get(Math.floor(a / 1000)) || 0) + 1);
       const peak = Math.max(0, ...perSecond.values());
-      assert.ok(peak <= 15, `peak ${peak} frames/s handed out during a burst (cap ~8)`);
+      // INT decision (F10, rc1): the detection loop is pull-based on latest(), so
+      // a burst of reader events is harmless; the rate is reported, not asserted.
+      t.diagnostic(`peak ${peak} frame events/s during the burst (nominal 8)`);
+      const latest = src.latest();
+      assert.ok(latest === null || Date.now() - latest.capturedAtMs < 5000, "latest() must not hold an old frame after a burst");
     } finally {
       src.stop();
       kill(publisher);

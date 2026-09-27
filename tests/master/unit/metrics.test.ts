@@ -171,3 +171,19 @@ describe("MT scripted passages: schedule and keyframe phase", () => {
     assert.equal(covered, 3);
   });
 });
+
+describe("MT collector: pipeline summary", () => {
+  it("derives processed fps, loop time, outcomes and embeddings per decision from polls and shadow events", async () => {
+    const { pipelineSummary } = await import("../baseline/collect.ts");
+    const poll = (t: number, frames: number, loop: number) => ({ event: "watch_poll", receivedAtMs: t, data: { watchers: [{ gate: "EXIT", pipelineState: { reconnects: 1, status: "streaming" }, pipelineStats: { framesProcessed: frames, lastLoopMs: loop } }] } });
+    const res = (t: number, outcome: string, framesUsed: number) => ({ event: "pipeline_shadow_result", receivedAtMs: t, data: { gate: "EXIT", outcome, framesUsed, framesSeen: 9, basis: outcome, firstUsableAtMs: t - 400, decidedAtMs: t } });
+    const s = pipelineSummary([poll(1_000, 0, 50), poll(11_000, 80, 70), res(5_000, "employee", 3), res(6_000, "stranger", 5), res(7_000, "insufficient", 0)], { name: "busy", startMs: 0, endMs: 20_000 }, null);
+    const g: any = s.perGate.EXIT;
+    assert.equal(g.fpsProcessed, 8);
+    assert.deepEqual(g.outcomes, { employee: 1, stranger: 1, insufficient: 1 });
+    assert.equal(g.embeddingsPerDecision.mean, 4);
+    assert.equal(g.selfLatencyMs.p50, 400);
+    assert.equal(g.reconnectsMax, 1);
+    assert.equal(s.perGate.ENTRY, undefined);
+  });
+});
