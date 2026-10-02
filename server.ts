@@ -31,6 +31,7 @@ import {
   SmartLockStateRecord,
 } from "./src/server/db";
 import { envNumber } from "./src/server/env";
+import { renewedExpiry, sessionExpiry, sessionIssuedAt } from "./src/server/sessionLifetime";
 import {
   faceObservationId,
   newStrangerFaceId,
@@ -339,9 +340,26 @@ interface OperatorSession {
   uid?: string;
   ver?: number;
   displayName?: string;
+  /** Sign-in time (ms); the session never outlives iat + OPERATOR_SESSION_MAX_HOURS. */
+  iat?: number;
 }
 const OPERATOR_COOKIE = "smartface_operator_session";
-const OPERATOR_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+/**
+ * Rolling sessions (owner 2026-10-02): a session in use is renewed; unused for
+ * OPERATOR_SESSION_IDLE_HOURS (4) it ends, and it always ends
+ * OPERATOR_SESSION_MAX_HOURS (24) after sign-in. See src/server/sessionLifetime.ts.
+ */
+const OPERATOR_SESSION_IDLE_MS = envNumber("OPERATOR_SESSION_IDLE_HOURS", 4, { min: 0.25, max: 24 }) * 60 * 60 * 1000;
+const OPERATOR_SESSION_MAX_MS = Math.max(
+  OPERATOR_SESSION_IDLE_MS,
+  envNumber("OPERATOR_SESSION_MAX_HOURS", 24, { min: 1, max: 168 }) * 60 * 60 * 1000
+);
+/** A renewal moves the expiry by at least this much, so not every request sets a cookie. */
+const OPERATOR_SESSION_RENEW_STEP_MS = 5 * 60 * 1000;
+const newSessionTimes = () => {
+  const now = Date.now();
+  return { iat: now, expiresAt: sessionExpiry(now, now, OPERATOR_SESSION_IDLE_MS, OPERATOR_SESSION_MAX_MS) };
+};
 
 const authPrincipals = () => [
   { actor: String(process.env.OPERATOR_ID || "").trim(), token: String(process.env.OPERATOR_TOKEN || ""), role: "admin" as const },
@@ -468,7 +486,7 @@ const operatorCookieAttributes = () => {
   const secure = process.env.NODE_ENV === "production";
   const crossSite = String(process.env.OPERATOR_COOKIE_CROSS_SITE || "").toLowerCase() === "true";
   if (crossSite && !secure) return null;
-  return `Path=/; HttpOnly; SameSite=${crossSite ? "None" : "Lax"}; Max-Age=${Math.floor(OPERATOR_SESSION_TTL_MS / 1000)}${secure ? "; Secure" : ""}`;
+  return `Path=/; HttpOnly; SameSite=${crossSite ? "None" : "Lax"}; Max-Age=${Math.floor(OPERATOR_SESSION_MAX_MS / 1000)}${secure ? "; Secure" : ""}`;
 };
 
 /** What the browser learns about its own session. Never includes a password hash. */
@@ -503,7 +521,7 @@ app.post("/api/operator/session", async (req, res) => {
   }
 
   const body = (req.body || {}) as Record<string, unknown>;
-  const base = { expiresAt: Date.now() + OPERATOR_SESSION_TTL_MS, csrfToken: randomUUID() };
+  const base = { ...newSessionTimes(), csrfToken: randomUUID() };
   let session: OperatorSession;
 
   if (body.username !== undefined || body.password !== undefined) {
@@ -626,7 +644,7 @@ app.post("/api/operator/password", requireOperatorRole("viewer"), requireCsrf, a
     ...session,
     ver: updated.sessionVersion,
     csrfToken: randomUUID(),
-    expiresAt: Date.now() + OPERATOR_SESSION_TTL_MS,
+    ...newSessionTimes(),
   };
   const cookieAttributes = operatorCookieAttributes();
   if (cookieAttributes) res.setHeader("Set-Cookie", `${OPERATOR_COOKIE}=${signOperatorSession(fresh)}; ${cookieAttributes}`);
@@ -937,6 +955,25 @@ function sanitizePublicJson(value: any): any {
 app.use((_req: Request, res: Response, next: NextFunction) => {
   const json = res.json.bind(res);
   res.json = ((body: any) => json(sanitizePublicJson(body))) as Response["json"];
+  next();
+});
+
+// Rolling sessions: a valid session in use gets a renewed cookie (same CSRF
+// token). Routes that set the cookie themselves (sign-in, sign-out, password
+// change) replace this header.
+app.use((req: Request, res: Response, next: NextFunction) => {
+  try {
+    const session = String(req.headers.cookie || "").includes(`${OPERATOR_COOKIE}=`) ? readOperatorSession(req) : null;
+    const attributes = session ? operatorCookieAttributes() : null;
+    const next_ = session && attributes ? renewedExpiry(session, Date.now(), OPERATOR_SESSION_IDLE_MS, OPERATOR_SESSION_MAX_MS, OPERATOR_SESSION_RENEW_STEP_MS) : null;
+    if (session && attributes && next_ !== null) {
+      // iat is pinned on first renewal, so an older cookie cannot slide past the cap.
+      const renewed: OperatorSession = { ...session, iat: sessionIssuedAt(session), expiresAt: next_ };
+      res.setHeader("Set-Cookie", `${OPERATOR_COOKIE}=${signOperatorSession(renewed)}; ${attributes}`);
+    }
+  } catch {
+    // Renewal is a convenience: never fail a request over it.
+  }
   next();
 });
 
