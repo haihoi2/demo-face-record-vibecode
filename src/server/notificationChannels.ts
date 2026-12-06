@@ -13,13 +13,14 @@ export const BUILT_IN_CHANNEL_ID = "eton-default";
 export const BUILT_IN_CHANNEL_NAME = "Eton (chung)";
 export const MAX_CHANNELS = 20;
 
-export type AlertRoute = "stranger" | "presence" | "presenceHealth";
-export const ALERT_ROUTES: readonly AlertRoute[] = ["stranger", "presence", "presenceHealth"];
+export type AlertRoute = "stranger" | "presence" | "presenceHealth" | "cameraHealth";
+export const ALERT_ROUTES: readonly AlertRoute[] = ["stranger", "presence", "presenceHealth", "cameraHealth"];
 export type NotificationRoutes = Record<AlertRoute, string>;
 export const DEFAULT_ROUTES: NotificationRoutes = {
   stranger: BUILT_IN_CHANNEL_ID,
   presence: BUILT_IN_CHANNEL_ID,
   presenceHealth: BUILT_IN_CHANNEL_ID,
+  cameraHealth: BUILT_IN_CHANNEL_ID,
 };
 
 export interface NotificationChannel {

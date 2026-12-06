@@ -49,7 +49,7 @@ const builtIn = {
   builtIn: true,
   enabled: true,
   urlMasked: "https://chat.example.vn/…/x7Qa",
-  usedFor: ["stranger", "presence", "presenceHealth"],
+  usedFor: ["stranger", "presence", "presenceHealth", "cameraHealth"],
 };
 const custom = {
   id: "CH-1111",
@@ -74,7 +74,7 @@ describe("channel list parsing", () => {
     assert.equal(parsed.channels[1].name, "Bảo vệ ca đêm");
     assert.equal(parsed.channels[1].enabled, false);
     assert.equal(parsed.channels[1].updatedBy, "admin");
-    assert.deepEqual(parsed.routes, LIST.routes);
+    assert.deepEqual(parsed.routes, { ...LIST.routes, cameraHealth: "eton-default" }, "a route the server did not send falls back to the built-in channel");
   });
 
   it("never keeps a url field, even if a reply carries one", () => {
@@ -108,7 +108,7 @@ describe("channel list parsing", () => {
 
 describe("labels and display", () => {
   it("has the agreed route labels and built-in note", () => {
-    assert.deepEqual(CHANNEL_USES, ["stranger", "presence", "presenceHealth"]);
+    assert.deepEqual(CHANNEL_USES, ["stranger", "presence", "presenceHealth", "cameraHealth"]);
     assert.equal(USE_LABEL.stranger, "Người lạ");
     assert.equal(USE_LABEL.presence, "Có người ngoài giờ");
     assert.equal(USE_LABEL.presenceHealth, "Phát hiện người ngừng hoạt động");
@@ -125,9 +125,9 @@ describe("labels and display", () => {
   it("chips follow the server's routes; usedFor only without routes", () => {
     const parsed = parseChannelsResponse(LIST)!;
     const [eton, night] = parsed.channels;
-    assert.deepEqual(channelUses(eton, parsed.routes), ["stranger", "presenceHealth"]);
+    assert.deepEqual(channelUses(eton, parsed.routes), ["stranger", "presenceHealth", "cameraHealth"]);
     assert.deepEqual(channelUses(night, parsed.routes), ["presence"]);
-    assert.deepEqual(channelUses(eton, null), ["stranger", "presence", "presenceHealth"]);
+    assert.deepEqual(channelUses(eton, null), ["stranger", "presence", "presenceHealth", "cameraHealth"]);
   });
 
   it("route options mark disabled channels and keep an unknown routed id", () => {
@@ -250,7 +250,7 @@ describe("results: success only on a confirmed 2xx", () => {
 
   it("routes: the reply's routes are applied", () => {
     const res = readRoutesResult(ok({ success: true, routes: { stranger: "CH-1", presence: "eton-default", presenceHealth: "CH-1" } }));
-    assert.deepEqual(res, { ok: true, routes: { stranger: "CH-1", presence: "eton-default", presenceHealth: "CH-1" } });
+    assert.deepEqual(res, { ok: true, routes: { stranger: "CH-1", presence: "eton-default", presenceHealth: "CH-1", cameraHealth: "eton-default" } });
     const unknown = readRoutesResult(refused(400, { success: false, error: "Kênh không tồn tại.", code: "CHANNEL_UNKNOWN" }));
     assert.equal(unknown.ok, false);
   });

@@ -7,7 +7,7 @@
  *   PATCH  /api/notification-channels/:id   { name?, url?, enabled? } -> { success, channel }
  *   DELETE /api/notification-channels/:id   -> { success }
  *   POST   /api/notification-channels/:id/test -> { success, statusCode?, error? }
- *   PUT    /api/notification-routes         { stranger?, presence?, presenceHealth? } -> { success, routes }
+ *   PUT    /api/notification-routes         { stranger?, presence?, presenceHealth?, cameraHealth? } -> { success, routes }
  *
  * The server never returns a channel URL, only `urlMasked`; nothing here reads,
  * keeps or logs a `url` field from a reply. A URL typed by the admin travels
@@ -16,8 +16,8 @@
  * Types are local (not src/types.ts) on purpose. Everything here is pure.
  */
 
-export type ChannelUse = "stranger" | "presence" | "presenceHealth";
-export const CHANNEL_USES: readonly ChannelUse[] = ["stranger", "presence", "presenceHealth"];
+export type ChannelUse = "stranger" | "presence" | "presenceHealth" | "cameraHealth";
+export const CHANNEL_USES: readonly ChannelUse[] = ["stranger", "presence", "presenceHealth", "cameraHealth"];
 
 export interface ChannelView {
   id: string;
@@ -44,6 +44,7 @@ export const USE_LABEL: Record<ChannelUse, string> = {
   stranger: "Người lạ",
   presence: "Có người ngoài giờ",
   presenceHealth: "Phát hiện người ngừng hoạt động",
+  cameraHealth: "Camera cổng mất kết nối",
 };
 
 export const channelUseLabel = (use: string): string => (USE_LABEL as Record<string, string>)[use] ?? String(use || "—");
@@ -52,6 +53,7 @@ export const DEFAULT_ROUTES: NotificationRoutes = {
   stranger: BUILT_IN_CHANNEL_ID,
   presence: BUILT_IN_CHANNEL_ID,
   presenceHealth: BUILT_IN_CHANNEL_ID,
+  cameraHealth: BUILT_IN_CHANNEL_ID,
 };
 
 /** Built-in channel: no edit, no delete, on/off is the Webhook setting above. */
@@ -99,6 +101,7 @@ export function parseRoutes(raw: unknown): NotificationRoutes {
     stranger: str(r.stranger) ?? DEFAULT_ROUTES.stranger,
     presence: str(r.presence) ?? DEFAULT_ROUTES.presence,
     presenceHealth: str(r.presenceHealth) ?? DEFAULT_ROUTES.presenceHealth,
+    cameraHealth: str(r.cameraHealth) ?? DEFAULT_ROUTES.cameraHealth,
   };
 }
 

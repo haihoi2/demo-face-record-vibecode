@@ -44,7 +44,7 @@ describe("channel URLs are never shown", () => {
     const views = channelViews([channel()], builtIn, DEFAULT_ROUTES);
     assert.equal(views[0].id, BUILT_IN_CHANNEL_ID);
     assert.equal(views[0].builtIn, true);
-    assert.deepEqual(views[0].usedFor, ["stranger", "presence", "presenceHealth"]);
+    assert.deepEqual(views[0].usedFor, ["stranger", "presence", "presenceHealth", "cameraHealth"]);
     assert.deepEqual(views[1].usedFor, []);
     assert.doesNotMatch(JSON.stringify(views), /secret|BUILTIN/);
   });
@@ -56,7 +56,7 @@ describe("reading stored documents", () => {
     assert.deepEqual(readChannels(stored).map((c) => c.id), [ID]);
     assert.deepEqual(readChannels(undefined), []);
     const routes = readRoutes({ stranger: ID, presence: "CH-gone", presenceHealth: 7 }, new Set([ID]));
-    assert.deepEqual(routes, { stranger: ID, presence: BUILT_IN_CHANNEL_ID, presenceHealth: BUILT_IN_CHANNEL_ID });
+    assert.deepEqual(routes, { stranger: ID, presence: BUILT_IN_CHANNEL_ID, presenceHealth: BUILT_IN_CHANNEL_ID, cameraHealth: BUILT_IN_CHANNEL_ID });
   });
 });
 

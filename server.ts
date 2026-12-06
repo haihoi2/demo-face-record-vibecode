@@ -2,6 +2,7 @@ import express, { NextFunction, Request, RequestHandler, Response } from "expres
 import path from "path";
 import fs from "fs";
 import os from "os";
+import v8 from "v8";
 import dns from "dns";
 import https from "https";
 import net from "net";
@@ -182,6 +183,16 @@ import {
   presenceDetectorAgeMs,
   presenceHealthTransition,
 } from "./src/server/presence/alerts";
+import {
+  cameraHealthPayload,
+  cameraHealthStep,
+  initialCameraHealth,
+  memoryLogLine,
+  memoryWarnPayload,
+  memoryWarnStep,
+  type CameraHealthTrack,
+  type MemorySample,
+} from "./src/server/gateCameraHealth";
 import { presenceSettingsFromEnv, type PresenceSettings } from "./src/server/presence/presenceConfig";
 import { chatTextPayload, type StructuredChatMessage } from "./src/server/chatText";
 import { GateNoticeDedupe, notifyDedupeSeconds, parseNotifyGates, pipelineConfidencePct, recentGrantRowId } from "./src/server/pipelineNotify";
@@ -10292,6 +10303,67 @@ setInterval(() => {
     }
   }
 }, 10_000).unref?.();
+
+// ---- Gate camera health (#597) and server memory (#598) ----
+/** Seconds a gate camera may stay off the air before one chat notice; 0 = no notices. */
+const GATE_CAMERA_OFFLINE_AFTER_SECONDS = envInt("GATE_CAMERA_OFFLINE_AFTER_SECONDS", 600, 0, 86_400);
+/** Heap use (% of the V8 limit) that sends one memory notice; 0 = no notice. */
+const MEMORY_WARN_PERCENT = envInt("MEMORY_WARN_PERCENT", 85, 0, 99);
+const cameraHealth = new Map<string, CameraHealthTrack>();
+
+function camerasPageLink(): string {
+  const base = normalizeAppBaseUrl(resolveAppBaseUrl());
+  return base ? `${base}/#cameras` : "";
+}
+
+async function sendCameraHealthWebhook(gate: string | null, payload: StructuredChatMessage, what: string): Promise<boolean> {
+  const tag = gate ? `[Camera ${gateLogTag(gate)}]` : "[Memory]";
+  const target = currentRouteTarget("cameraHealth");
+  if (!target) {
+    console.warn(`${tag} Kênh nhận "Camera cổng mất kết nối" đang tắt: không gửi ${what}.`);
+    return false;
+  }
+  const direction = gate && cameraStreamsConfig.gates.find((x) => x.id === gate)?.direction === "EXIT" ? "EXIT" : "ENTRY";
+  const logEntry = await postToChannel(target, payload, { scanType: direction, userName: "Tình trạng camera" });
+  console.log(`${tag} Gửi ${what} tới "${target.name}": ${logEntry.success ? `thành công (${logEntry.statusCode})` : `thất bại (${logEntry.error || logEntry.statusCode})`}`);
+  return logEntry.success;
+}
+
+/** Gates with a running real-time reader: one notice when the camera stays down, one when it is back. */
+setInterval(() => {
+  if (!GATE_CAMERA_OFFLINE_AFTER_SECONDS) return;
+  const now = Date.now();
+  const live = new Set<string>();
+  for (const g of cameraStreamsConfig.gates) {
+    const reader = gatePipelines.get(g.id as Gate)?.source?.reader;
+    if (!reader) continue;
+    live.add(g.id);
+    const step = cameraHealthStep(cameraHealth.get(g.id) || initialCameraHealth(), reader.getState().status === "streaming", now, GATE_CAMERA_OFFLINE_AFTER_SECONDS * 1000);
+    cameraHealth.set(g.id, step.track);
+    if (!step.notice) continue;
+    console.warn(`[Camera ${gateLogTag(g.id)}] ${step.notice.kind === "offline" ? "MẤT KẾT NỐI quá " + GATE_CAMERA_OFFLINE_AFTER_SECONDS + " s" : "hoạt động lại"}.`);
+    void sendCameraHealthWebhook(g.id, cameraHealthPayload(step.notice, gateLabelOf(g), now, camerasPageLink()), step.notice.kind === "offline" ? "tin mất kết nối" : "tin hoạt động lại");
+  }
+  // A gate removed or switched off: forget it, so a later restart of its reader starts clean.
+  for (const id of [...cameraHealth.keys()]) if (!live.has(id)) cameraHealth.delete(id);
+}, 10_000).unref?.();
+
+function memorySample(): MemorySample {
+  const m = process.memoryUsage();
+  return { heapUsedBytes: m.heapUsed, heapLimitBytes: v8.getHeapStatistics().heap_size_limit, rssBytes: m.rss };
+}
+let memoryWarnArmed = true;
+setInterval(() => {
+  const s = memorySample();
+  const step = memoryWarnStep(memoryWarnArmed, s, MEMORY_WARN_PERCENT / 100);
+  memoryWarnArmed = step.armed;
+  if (step.warn) {
+    console.warn(memoryLogLine(s, process.uptime()) + ` - vượt ${MEMORY_WARN_PERCENT}%.`);
+    void sendCameraHealthWebhook(null, memoryWarnPayload(s, process.uptime(), Date.now()), "tin bộ nhớ");
+  }
+}, 60_000).unref?.();
+console.log(memoryLogLine(memorySample(), process.uptime()));
+setInterval(() => console.log(memoryLogLine(memorySample(), process.uptime())), 60 * 60_000).unref?.();
 
 const PRESENCE_EVENT_ID_RE = /^PE-[A-Za-z0-9-]{1,60}$/;
 

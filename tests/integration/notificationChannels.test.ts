@@ -38,7 +38,7 @@ describe("notification channels: lifecycle", () => {
     assert.equal(res.status, 200, res.text.slice(0, 200));
     assert.equal(res.body.channels[0].id, "eton-default");
     assert.equal(res.body.channels[0].builtIn, true);
-    for (const r of ["stranger", "presence", "presenceHealth"]) assert.ok(res.body.routes[r]);
+    for (const r of ["stranger", "presence", "presenceHealth", "cameraHealth"]) assert.ok(res.body.routes[r]);
   });
 
   it("refuses bad input and URLs the webhook policy refuses", async () => {
