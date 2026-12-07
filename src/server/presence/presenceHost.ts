@@ -31,6 +31,7 @@ import { cropFaceFromRgb } from "../pipeline/faceCrop";
 import { modelTag, type PresenceFrame } from "./detectors";
 import { PresenceCore, type CoreUpdate } from "./presenceCore";
 import type { PresenceWorkerLike } from "./presenceDetectorCore";
+import { MAX_PARKED_PER_OWNER, parkWorker, parkedWorkers } from "../workerPark";
 import { presenceMaskForGate, presenceSettingsFromEnv, type PresenceSettings } from "./presenceConfig";
 import { errText, type DetectorStats, type DetectorToHost, type HostToDetector } from "./presenceProtocol";
 
@@ -147,6 +148,8 @@ interface Slot {
   inFlight: { seq: number; t: number; sentAt: number } | null;
   stats: DetectorStats | null;
   stopWaiter: (() => void) | null;
+  /** A restart held back until a parked (busy) worker of this slot is gone. */
+  restartDeferred: boolean;
 }
 
 /**
@@ -242,7 +245,7 @@ export class PresenceHost {
     } as Resolved;
     const mk = (cfg: PresenceModelConfig, role: Slot["role"]): Slot => ({
       id: cfg.id, role, cfg, worker: null, gen: 0, state: "stopped", startedAt: 0, restartAttempt: 0, restarts: 0,
-      restartTimer: null, inFlight: null, stats: null, stopWaiter: null,
+      restartTimer: null, inFlight: null, stats: null, stopWaiter: null, restartDeferred: false,
     });
     const { primary, secondary } = settings.models;
     if (primary.id === secondary.id) throw new TypeError("presence host: primary and secondary models must differ");
@@ -431,21 +434,51 @@ export class PresenceHost {
     });
   }
 
-  private down(slot: Slot, gen: number, reason: string): void {
+  private parkOwner(slot: Slot): string {
+    return `presence:${this.gateId}:${slot.id}`;
+  }
+
+  /**
+   * `busy`: the worker may still be inside a native call (frame watchdog). It is
+   * parked (asked to stop, terminated after `stopped`) instead of terminated,
+   * because terminate() during an ORT run aborts the whole process (Napi::Error).
+   */
+  private down(slot: Slot, gen: number, reason: string, busy = false): void {
     if (gen !== slot.gen) return;
     slot.gen += 1;
     const worker = slot.worker;
     slot.worker = null;
     slot.inFlight = null;
     slot.stats = null;
-    try {
-      void Promise.resolve(worker?.terminate()).catch(() => undefined);
-    } catch {}
+    if (busy && worker) {
+      parkWorker(this.parkOwner(slot), worker, { sendStop: true, onReleased: () => this.onParkedReleased(slot) });
+    } else {
+      try {
+        void Promise.resolve(worker?.terminate()).catch(() => undefined);
+      } catch {}
+    }
     if (!this.running) {
       slot.state = "stopped";
       slot.stopWaiter?.();
       return;
     }
+    if (parkedWorkers(this.parkOwner(slot)) > MAX_PARKED_PER_OWNER) {
+      slot.restartDeferred = true;
+      slot.state = "restarting";
+      this.fail(`${reason}; ${parkedWorkers(this.parkOwner(slot))} workers still busy, restart waits for one to finish`);
+      return;
+    }
+    this.scheduleRestart(slot, reason);
+  }
+
+  private onParkedReleased(slot: Slot): void {
+    if (!slot.restartDeferred || !this.running || slot.worker || slot.restartTimer) return;
+    if (parkedWorkers(this.parkOwner(slot)) > MAX_PARKED_PER_OWNER) return;
+    slot.restartDeferred = false;
+    this.scheduleRestart(slot, `presence worker ${slot.id}: a parked worker finished`);
+  }
+
+  private scheduleRestart(slot: Slot, reason: string): void {
     slot.restarts += 1;
     if (slot.startedAt && this.opts.now() - slot.startedAt >= this.opts.restartBackoffResetMs) slot.restartAttempt = 0;
     const delay = Math.min(this.opts.restartBackoffMaxMs, this.opts.restartBackoffInitialMs * 2 ** Math.min(slot.restartAttempt, 30));
@@ -462,12 +495,15 @@ export class PresenceHost {
   private async stopSlot(slot: Slot): Promise<void> {
     if (slot.restartTimer) clearTimeout(slot.restartTimer);
     slot.restartTimer = null;
+    slot.restartDeferred = false;
     const worker = slot.worker;
+    let stoppedInTime = !worker || slot.state !== "running";
     if (worker && slot.state === "running") {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, this.opts.stopTimeoutMs);
         slot.stopWaiter = () => {
           clearTimeout(timer);
+          stoppedInTime = true;
           resolve();
         };
         if (!this.post(slot, { type: "stop" })) slot.stopWaiter();
@@ -478,7 +514,10 @@ export class PresenceHost {
     slot.worker = null;
     slot.state = "stopped";
     slot.inFlight = null;
-    if (worker) {
+    if (worker && !stoppedInTime) {
+      // Still inside a frame: terminating now could abort the process. Stop was already asked.
+      parkWorker(this.parkOwner(slot), worker, { sendStop: false });
+    } else if (worker) {
       try {
         await Promise.resolve(worker.terminate()).catch(() => undefined);
       } catch {}
@@ -502,7 +541,7 @@ export class PresenceHost {
     const now = this.opts.now();
     for (const slot of Object.values(this.slots)) {
       if (slot.inFlight && now - slot.inFlight.sentAt > this.opts.frameTimeoutMs) {
-        this.down(slot, slot.gen, `presence worker ${slot.id} did not answer a frame in ${now - slot.inFlight.sentAt} ms`);
+        this.down(slot, slot.gen, `presence worker ${slot.id} did not answer a frame in ${now - slot.inFlight.sentAt} ms`, true);
       }
     }
   }

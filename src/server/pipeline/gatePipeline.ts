@@ -31,6 +31,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 
 import { resolvePipelineRecognizer } from "../faceEmbedding";
+import { MAX_PARKED_PER_OWNER, parkWorker, parkedWorkers } from "../workerPark";
 import type { Frame, FrameSource, Gate, SourceState } from "./contracts";
 import { assertGateId } from "./gateId";
 import type { DecisionContext, TrackDecisionResult } from "./trackDecision";
@@ -272,6 +273,8 @@ export class GatePipeline {
   private contextVersion = 0;
   private workerStats: WorkerStats | null = null;
   private stopWaiter: (() => void) | null = null;
+  /** A restart held back until a parked (busy) worker of this gate is gone. */
+  private restartDeferred = false;
   private readonly frameListener = () => this.onSourceFrame();
   private listening = false;
   private readonly s = {
@@ -344,12 +347,15 @@ export class GatePipeline {
     try {
       this.opts.source.stop();
     } catch {}
+    this.restartDeferred = false;
     const worker = this.worker;
+    let stoppedInTime = !worker || this.workerState !== "running";
     if (worker && this.workerState === "running") {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, this.opts.stopTimeoutMs);
         this.stopWaiter = () => {
           clearTimeout(timer);
+          stoppedInTime = true;
           resolve();
         };
         if (!this.post({ type: "stop" })) this.stopWaiter();
@@ -360,7 +366,10 @@ export class GatePipeline {
     this.worker = null;
     this.workerState = "stopped";
     this.busy = false;
-    if (worker) {
+    if (worker && !stoppedInTime) {
+      // Still inside a frame: terminating now could abort the process (Napi::Error). Stop was already asked.
+      parkWorker(this.parkOwner(), worker, { sendStop: false });
+    } else if (worker) {
       try {
         await Promise.resolve(worker.terminate()).catch(() => undefined);
       } catch {}
@@ -450,21 +459,51 @@ export class GatePipeline {
     this.pump();
   }
 
-  private workerDown(gen: number, reason: string): void {
+  private parkOwner(): string {
+    return `pipeline:${this.gate}`;
+  }
+
+  /**
+   * `busy`: the worker may still be inside a native call (frame watchdog). It is
+   * parked (asked to stop, terminated after `stopped`) instead of terminated.
+   * A dead worker (error/exit/could not start) is terminated as before.
+   */
+  private workerDown(gen: number, reason: string, busy = false): void {
     if (gen !== this.workerGen) return;
     this.workerGen += 1; // later events of this worker are ignored
     const worker = this.worker;
     this.worker = null;
     this.busy = false;
     this.workerStats = null;
-    try {
-      void Promise.resolve(worker?.terminate()).catch(() => undefined);
-    } catch {}
+    if (busy && worker) {
+      parkWorker(this.parkOwner(), worker, { sendStop: true, onReleased: () => this.onParkedReleased() });
+    } else {
+      try {
+        void Promise.resolve(worker?.terminate()).catch(() => undefined);
+      } catch {}
+    }
     if (!this.running) {
       this.workerState = "stopped";
       this.stopWaiter?.();
       return;
     }
+    if (parkedWorkers(this.parkOwner()) > MAX_PARKED_PER_OWNER) {
+      this.restartDeferred = true;
+      this.workerState = "restarting";
+      this.fail(`${reason}; ${parkedWorkers(this.parkOwner())} workers still busy, restart waits for one to finish`);
+      return;
+    }
+    this.scheduleRestart(reason);
+  }
+
+  private onParkedReleased(): void {
+    if (!this.restartDeferred || !this.running || this.worker || this.restartTimer) return;
+    if (parkedWorkers(this.parkOwner()) > MAX_PARKED_PER_OWNER) return;
+    this.restartDeferred = false;
+    this.scheduleRestart("a parked pipeline worker finished");
+  }
+
+  private scheduleRestart(reason: string): void {
     this.s.restarts += 1;
     if (this.workerStartedAt && this.opts.now() - this.workerStartedAt >= this.opts.restartBackoffResetMs) this.restartAttempt = 0;
     const delay = Math.min(this.opts.restartBackoffMaxMs, this.opts.restartBackoffInitialMs * 2 ** Math.min(this.restartAttempt, 30));
@@ -481,7 +520,7 @@ export class GatePipeline {
   private checkHung(): void {
     if (!this.running || !this.busy) return;
     const waited = this.opts.now() - this.busySince;
-    if (waited > this.opts.frameTimeoutMs) this.workerDown(this.workerGen, `pipeline worker did not answer a frame in ${waited} ms`);
+    if (waited > this.opts.frameTimeoutMs) this.workerDown(this.workerGen, `pipeline worker did not answer a frame in ${waited} ms`, true);
   }
 
   private post(msg: HostToWorker, transfer?: ArrayBuffer[]): boolean {

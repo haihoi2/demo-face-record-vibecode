@@ -16,6 +16,7 @@ import type { Box, PersonDetection, PresenceEventDraft, PresenceModelId } from "
 import type { PersonDetectorEngine, PresenceFrame } from "../src/server/presence/detectors";
 import { PresenceHost, createInProcessDetectorWorker, resolvePresenceWorkerEntry, type PresenceWorkerLike } from "../src/server/presence/presenceHost";
 import { presenceSettingsFromEnv } from "../src/server/presence/presenceConfig";
+import { parkedWorkers, resetParkedWorkers } from "../src/server/workerPark";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(cond: () => boolean, ms: number, what: string) {
@@ -239,7 +240,10 @@ describe("presence host: fail closed and recovery", () => {
     h.clock.t += 200; // the injected clock decides "hung"
     await until(() => h.host.stats().workers["yolox-nano"].restarts === 1, 3000, "watchdog restart");
     assert.match(String(h.host.stats().lastError), /did not answer a frame/);
+    // The hung worker is parked (asked to stop), not terminated: its fake detect() never returns.
+    assert.equal(parkedWorkers("presence:entry:yolox-nano"), 1);
     await h.host.stop();
+    resetParkedWorkers();
   });
 });
 

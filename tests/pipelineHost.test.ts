@@ -14,6 +14,7 @@ import { DEFAULT_FUSION_THRESHOLDS, FaceGallery } from "../src/server/faceFusion
 import type { DecisionContext, TrackDecisionResult } from "../src/server/pipeline/trackDecision";
 import { GatePipeline, type GatePipelineOptions, type PipelineWorkerLike } from "../src/server/pipeline/gatePipeline";
 import { contextFingerprint, type HostToWorker, type WireResult, type WorkerToHost } from "../src/server/pipeline/pipelineProtocol";
+import { parkedWorkers, resetParkedWorkers } from "../src/server/workerPark";
 
 const TAG = "arcface_test";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -347,14 +348,47 @@ describe("GatePipeline host: worker failures", () => {
     await pipeline.stop();
   });
 
-  it("a worker that does not answer a frame is treated as hung and replaced", async () => {
+  it("a worker that does not answer a frame is parked (asked to stop, NOT terminated) and replaced", async () => {
+    // 06/12/2026: terminate() during a native ONNX call aborts the whole process (Napi::Error).
+    resetParkedWorkers();
     const { source, pipeline, workers } = setup({ frameTimeoutMs: 60 });
     pipeline.start();
+    workers[0].answerStop = false; // still inside its frame
     source.push();
     await until(() => workers.length === 2, 1000, "hung worker replaced");
     assert.match(pipeline.stats().lastError || "", /did not answer a frame/);
+    assert.equal(workers[0].terminated, 0, "a busy worker is never terminated");
+    assert.equal(workers[0].of("stop").length, 1, "it is asked to stop after its current work");
+    assert.equal(parkedWorkers("pipeline:entry"), 1);
+    // Its chain goes idle and it says "stopped": now terminate is safe.
+    workers[0].reply({ type: "stopped" });
     assert.equal(workers[0].terminated, 1);
+    assert.equal(parkedWorkers("pipeline:entry"), 0);
     await pipeline.stop();
+  });
+
+  it("a second hang while one worker is still parked waits for it before restarting", async () => {
+    resetParkedWorkers();
+    const { source, pipeline, workers } = setup({ frameTimeoutMs: 60 });
+    pipeline.start();
+    workers[0].answerStop = false;
+    source.push();
+    await until(() => workers.length === 2, 1000, "first replacement");
+    workers[1].answerStop = false;
+    source.push();
+    await until(() => /restart waits/.test(pipeline.stats().lastError || ""), 1000, "second hang deferred");
+    await sleep(200);
+    assert.equal(workers.length, 2, "no third thread while two are busy");
+    assert.equal(parkedWorkers("pipeline:entry"), 2);
+    assert.equal(pipeline.stats().worker.state, "restarting");
+    workers[0].reply({ type: "stopped" });
+    await until(() => workers.length === 3, 1000, "restart after a parked worker finished");
+    assert.equal(workers[0].terminated, 1);
+    assert.equal(workers[1].terminated, 0);
+    workers[1].reply({ type: "stopped" });
+    assert.equal(workers[1].terminated, 1);
+    await pipeline.stop();
+    assert.equal(parkedWorkers("pipeline:entry"), 0);
   });
 });
 
@@ -374,14 +408,20 @@ describe("GatePipeline host: stop()", () => {
     assert.equal(worker.frames().length, 0, "no frames after stop");
   });
 
-  it("terminates a worker that never answers stop after the timeout", async () => {
+  it("a worker that does not answer stop in time is parked, and terminated once it says stopped", async () => {
+    resetParkedWorkers();
     const { pipeline, w } = setup({ stopTimeoutMs: 50 });
     pipeline.start();
     w().answerStop = false;
     const t0 = Date.now();
     await pipeline.stop();
     assert.ok(Date.now() - t0 >= 45);
+    assert.equal(w().terminated, 0, "still busy: not terminated");
+    assert.equal(w().of("stop").length, 1, "stop is not sent twice");
+    assert.equal(parkedWorkers("pipeline:entry"), 1);
+    w().reply({ type: "stopped" });
     assert.equal(w().terminated, 1);
+    assert.equal(parkedWorkers("pipeline:entry"), 0);
   });
 
   it("stop during a restart back-off does not start a new worker", async () => {
