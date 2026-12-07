@@ -190,6 +190,8 @@ import {
   memoryLogLine,
   memoryWarnPayload,
   memoryWarnStep,
+  rssWarnPayload,
+  rssWarnStep,
   type CameraHealthTrack,
   type MemorySample,
 } from "./src/server/gateCameraHealth";
@@ -10309,6 +10311,8 @@ setInterval(() => {
 const GATE_CAMERA_OFFLINE_AFTER_SECONDS = envInt("GATE_CAMERA_OFFLINE_AFTER_SECONDS", 600, 0, 86_400);
 /** Heap use (% of the V8 limit) that sends one memory notice; 0 = no notice. */
 const MEMORY_WARN_PERCENT = envInt("MEMORY_WARN_PERCENT", 85, 0, 99);
+/** Process memory (RSS, MB) that sends one memory notice; 0 = no notice. The growth here is native, not heap (#598). */
+const MEMORY_WARN_RSS_MB = envInt("MEMORY_WARN_RSS_MB", 8192, 0, 1_048_576);
 const cameraHealth = new Map<string, CameraHealthTrack>();
 
 function camerasPageLink(): string {
@@ -10353,6 +10357,7 @@ function memorySample(): MemorySample {
   return { heapUsedBytes: m.heapUsed, heapLimitBytes: v8.getHeapStatistics().heap_size_limit, rssBytes: m.rss };
 }
 let memoryWarnArmed = true;
+let rssWarnArmed = true;
 setInterval(() => {
   const s = memorySample();
   const step = memoryWarnStep(memoryWarnArmed, s, MEMORY_WARN_PERCENT / 100);
@@ -10360,6 +10365,13 @@ setInterval(() => {
   if (step.warn) {
     console.warn(memoryLogLine(s, process.uptime()) + ` - vượt ${MEMORY_WARN_PERCENT}%.`);
     void sendCameraHealthWebhook(null, memoryWarnPayload(s, process.uptime(), Date.now()), "tin bộ nhớ");
+  }
+  const rssWarnBytes = MEMORY_WARN_RSS_MB * 1024 * 1024;
+  const rss = rssWarnStep(rssWarnArmed, s.rssBytes, rssWarnBytes);
+  rssWarnArmed = rss.armed;
+  if (rss.warn) {
+    console.warn(memoryLogLine(s, process.uptime()) + ` - rss vượt ${MEMORY_WARN_RSS_MB} MB.`);
+    void sendCameraHealthWebhook(null, rssWarnPayload(s, rssWarnBytes, process.uptime(), Date.now()), "tin bộ nhớ (rss)");
   }
 }, 60_000).unref?.();
 console.log(memoryLogLine(memorySample(), process.uptime()));

@@ -123,6 +123,12 @@ export interface FaceExtractPoolTelemetry {
   failed: number;
   failedByCode: Partial<Record<FaceExtractErrorCode, number>>;
   restarts: number;
+  /**
+   * Workers that missed their deadline and are waiting for their native ONNX
+   * call to finish before they are terminated (terminating a worker inside a
+   * native call aborts the whole process, 06/12/2026).
+   */
+  parked: number;
   /** Mean worker-side ms over completed tasks (0 before the first). */
   avgWorkerMs: number;
   /** Mean host-side ms (queue + messaging + work) over completed tasks. */
@@ -157,12 +163,20 @@ interface Slot {
   info: WorkerReady | null;
   failures: number;
   respawnTimer: NodeJS.Timeout | null;
+  /** Timed-out workers of this slot, still inside a task; terminated once they answer or exit. */
+  parked: ExtractWorkerLike[];
 }
 
 const DEFAULT_WORKERS = 2;
 const MAX_WORKERS = 4;
 const DEFAULT_QUEUE_MAX = 8;
 const DEFAULT_TIMEOUT_MS = 15_000;
+/**
+ * A slot keeps at most this many parked workers. Past it the slot waits for a
+ * parked worker to finish instead of starting yet another thread with its own
+ * models in memory.
+ */
+const MAX_PARKED_PER_SLOT = 1;
 
 /**
  * Entry file of the extraction worker, like resolveFaceWorkerEntry():
@@ -254,7 +268,7 @@ export class FaceExtractPool {
     if (!this.enabled || this.started || this.closed) return;
     this.started = true;
     for (let i = 1; i <= this.size; i++) {
-      const slot: Slot = { id: i, worker: null, state: "dead", inFlight: null, info: null, failures: 0, respawnTimer: null };
+      const slot: Slot = { id: i, worker: null, state: "dead", inFlight: null, info: null, failures: 0, respawnTimer: null, parked: [] };
       this.slots.push(slot);
       this.spawn(slot);
     }
@@ -348,6 +362,7 @@ export class FaceExtractPool {
       failed: this.failed,
       failedByCode: { ...this.failedByCode },
       restarts: this.restarts,
+      parked: this.slots.reduce((n, s) => n + s.parked.length, 0),
       avgWorkerMs: this.completed ? Math.round((this.workerMsSum / this.completed) * 10) / 10 : 0,
       avgTotalMs: this.completed ? Math.round((this.totalMsSum / this.completed) * 10) / 10 : 0,
       detectTilesAuto: this.tilesAuto ? { ...this.tilesAuto } : null,
@@ -367,6 +382,7 @@ export class FaceExtractPool {
       const inFlight = this.takeInFlight(s);
       if (inFlight) this.settleError(inFlight, err());
       if (s.worker) workers.push(s.worker);
+      workers.push(...s.parked.splice(0));
       s.worker = null;
       s.state = "dead";
     }
@@ -412,12 +428,16 @@ export class FaceExtractPool {
     slot.worker = worker;
     worker.on("message", (msg) => {
       if (slot.worker === worker) this.onMessage(slot, msg);
+      // A parked worker answered its late task: its native call is over, so it is idle and safe to stop.
+      else if (msg && typeof msg === "object" && (msg as WorkerToHost).type === "result") this.releaseParked(slot, worker, true);
     });
     worker.on("error", (err) => {
       if (slot.worker === worker) this.onDeath(slot, `worker #${slot.id} error: ${shortError(err)}`);
+      else this.releaseParked(slot, worker, false);
     });
     worker.on("exit", (code) => {
       if (slot.worker === worker) this.onDeath(slot, `worker #${slot.id} exited (code ${code})`);
+      else this.releaseParked(slot, worker, false);
     });
   }
 
@@ -509,6 +529,43 @@ export class FaceExtractPool {
     this.failQueueIfNoWorker();
   }
 
+  /**
+   * Take a worker that is still inside a task out of service WITHOUT
+   * terminating it. worker.terminate() during an onnxruntime call makes the
+   * addon throw Napi::Error with no JS frame to catch it, and std::terminate
+   * aborts the whole server (06/12/2026 15:34Z). The parked worker is
+   * terminated when it answers (idle again) or exits; the slot gets a fresh
+   * worker at once unless it already holds MAX_PARKED_PER_SLOT parked ones.
+   */
+  private park(slot: Slot, why: string): void {
+    this.lastError = why;
+    console.warn(`[faceExtractPool] ${why}`);
+    const task = this.takeInFlight(slot);
+    if (task) this.settleError(task, new FaceExtractError("worker_crashed", why));
+    const w = slot.worker;
+    slot.worker = null;
+    slot.state = "dead";
+    slot.info = null;
+    if (w) slot.parked.push(w);
+    if (slot.parked.length <= MAX_PARKED_PER_SLOT) this.scheduleRespawn(slot);
+    else console.warn(`[faceExtractPool] worker #${slot.id}: ${slot.parked.length} workers still busy past their deadline; waiting for one to finish before starting another`);
+    this.failQueueIfNoWorker();
+  }
+
+  /** A parked worker answered (idle: terminate is safe) or died; forget it and refill the slot if it was waiting. */
+  private releaseParked(slot: Slot, worker: ExtractWorkerLike, terminate: boolean): void {
+    const i = slot.parked.indexOf(worker);
+    if (i < 0) return;
+    slot.parked.splice(i, 1);
+    if (terminate) {
+      try {
+        const p = worker.terminate();
+        if (p && typeof (p as Promise<number>).catch === "function") (p as Promise<number>).catch(() => {});
+      } catch { /* gone */ }
+    }
+    if (!this.closed && !slot.worker && !slot.respawnTimer && slot.parked.length <= MAX_PARKED_PER_SLOT) this.scheduleRespawn(slot);
+  }
+
   private scheduleRespawn(slot: Slot): void {
     if (this.closed || slot.respawnTimer) return;
     const n = Math.max(0, slot.failures - 1);
@@ -538,7 +595,9 @@ export class FaceExtractPool {
       recycled = true;
       const inFlight = this.takeInFlight(s);
       if (inFlight) this.settleError(inFlight, new FaceExtractError("config_mismatch", "engine configuration changed during the task"));
-      this.retire(s, `worker #${s.id} configuration no longer matches the main thread; restarting with the current settings`, false);
+      const why = `worker #${s.id} configuration no longer matches the main thread; restarting with the current settings`;
+      if (inFlight) this.park(s, why);
+      else this.retire(s, why, false);
     }
     return recycled;
   }
@@ -558,7 +617,7 @@ export class FaceExtractPool {
       if (slot.inFlight?.task !== task) return;
       this.takeInFlight(slot);
       this.settleError(task, new FaceExtractError("timeout", `worker #${slot.id} did not answer within ${this.taskTimeoutMs} ms; worker replaced`));
-      this.retire(slot, `worker #${slot.id} timed out`, false);
+      this.park(slot, `worker #${slot.id} timed out; parked until its current task ends, replacement starting`);
       this.drain();
     }, this.taskTimeoutMs);
     slot.inFlight = { task, timer };

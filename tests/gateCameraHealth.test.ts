@@ -11,6 +11,8 @@ import {
   memoryLogLine,
   memoryWarnPayload,
   memoryWarnStep,
+  rssWarnPayload,
+  rssWarnStep,
 } from "../src/server/gateCameraHealth";
 import { ALERT_ROUTES, DEFAULT_ROUTES } from "../src/server/notificationChannels";
 import { CHANNEL_USES, USE_LABEL } from "../src/utils/notificationChannels";
@@ -127,5 +129,37 @@ describe("routing and server wiring", () => {
     assert.match(server, /cameraHealthStep\([^;]*reader\.getState\(\)\.status === "streaming"/);
     assert.match(server, /currentRouteTarget\("cameraHealth"\)/);
     assert.match(server, /v8\.getHeapStatistics\(\)\.heap_size_limit/);
+  });
+});
+
+describe("RSS memory notice (#598: the growth is native, not heap)", () => {
+  const GB = 1024 ** 3;
+  const s = (rssGb: number) => ({ heapUsedBytes: 80 * 1024 ** 2, heapLimitBytes: 4 * GB, rssBytes: rssGb * GB });
+  it("warns once at the threshold and re-arms only below 90 %", () => {
+    let armed = true;
+    const warns: number[] = [];
+    for (const r of [3.4, 7.9, 8, 8.5, 7.3, 8.2, 7.1, 8.1]) {
+      const st = rssWarnStep(armed, r * GB, 8 * GB);
+      armed = st.armed;
+      if (st.warn) warns.push(r);
+    }
+    assert.deepEqual(warns, [8, 8.1]);
+  });
+  it("0 turns it off", () => {
+    assert.equal(rssWarnStep(true, 100 * GB, 0).warn, false);
+  });
+  it("the heap ratio alone would never fire on the 06/12 numbers", () => {
+    assert.equal(memoryWarnStep(true, s(7.7), 0.85).warn, false);
+    assert.equal(rssWarnStep(true, s(7.7).rssBytes, 7 * GB).warn, true);
+  });
+  it("chat text names MB used, the threshold and the uptime, no host details", () => {
+    const p = rssWarnPayload(s(8.25), 8 * GB, (220 * 60 + 48) * 60, Date.parse("2026-12-15T20:30:00Z"));
+    assert.equal(p.text, "⚠️ Máy chủ nhận diện đang dùng 8448 MB bộ nhớ (ngưỡng cảnh báo 8192 MB) lúc 03:30 16/12, sau 220 giờ 48 phút chạy liên tục. Nên khởi động lại vào giờ vắng.");
+    assert.equal(p.attachments[0].title, "Bộ nhớ máy chủ");
+  });
+  it("server.ts wires MEMORY_WARN_RSS_MB into the 60 s check", () => {
+    const src = fs.readFileSync("server.ts", "utf8");
+    assert.match(src, /MEMORY_WARN_RSS_MB = envInt\("MEMORY_WARN_RSS_MB", 8192, 0,/);
+    assert.match(src, /rssWarnStep\(rssWarnArmed, s\.rssBytes, rssWarnBytes\)/);
   });
 });

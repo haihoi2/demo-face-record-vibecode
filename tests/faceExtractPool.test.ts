@@ -431,19 +431,74 @@ describe("FaceExtractPool: overload, timeout, crash, shutdown", () => {
     await h.pool.shutdown();
   });
 
-  test("per-task timeout: rejected 'timeout', the stuck worker is terminated and replaced", async () => {
+  test("per-task timeout: rejected 'timeout', the busy worker is parked (NOT terminated) and replaced", async () => {
+    // 06/12/2026: terminate() during a native ONNX call aborted the whole server (Napi::Error).
     const h = harness({ behaviour: silent, taskTimeoutMs: 100 });
     await h.pool.whenReady(1000);
     const t0 = Date.now();
     await rejectsWith(h.pool.extract(JPEG()), "timeout");
     assert.ok(Date.now() - t0 < 1500);
-    assert.ok(h.workers[0].terminated);
+    assert.equal(h.workers[0].terminated, false, "a worker still inside its task is never terminated");
+    assert.equal(h.pool.telemetry().parked, 1);
     h.setBehaviour(answer());
     assert.equal(await h.pool.whenReady(1000), true);
-    assert.equal(h.workers.length, 2, "replacement spawned");
+    assert.equal(h.workers.length, 2, "replacement spawned at once");
     const r = await h.pool.extract(JPEG());
     assert.equal(r.faces.length, 1, "the replacement serves the next frame");
     await h.pool.shutdown();
+  });
+
+  test("a parked worker is terminated once it answers its late task, and its result is ignored", async () => {
+    const h = harness({ behaviour: silent, taskTimeoutMs: 100 });
+    await h.pool.whenReady(1000);
+    await rejectsWith(h.pool.extract(JPEG()), "timeout");
+    const old = h.workers[0];
+    h.setBehaviour(answer());
+    assert.equal(await h.pool.whenReady(1000), true);
+    const lateId = old.received[0].id;
+    old.send({ type: "result", id: lateId, ok: true, width: 1, height: 1, modelTag: TAG, faces: [], ms: 900 });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(old.terminated, true, "idle again: safe to terminate");
+    const t = h.pool.telemetry();
+    assert.equal(t.parked, 0);
+    assert.equal(t.completed, 0, "the late result is not counted or delivered");
+    assert.equal(h.workers.length, 2, "no extra worker");
+    await h.pool.shutdown();
+  });
+
+  test("a parked worker that exits by itself is forgotten without terminate()", async () => {
+    const h = harness({ behaviour: silent, taskTimeoutMs: 100 });
+    await h.pool.whenReady(1000);
+    await rejectsWith(h.pool.extract(JPEG()), "timeout");
+    h.workers[0].emit("exit", 1);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(h.workers[0].terminated, false);
+    assert.equal(h.pool.telemetry().parked, 0);
+    await h.pool.shutdown();
+  });
+
+  test("at most one parked worker per slot: a second timeout waits for a parked one to finish before respawning", async () => {
+    const h = harness({ behaviour: silent, taskTimeoutMs: 80 });
+    await h.pool.whenReady(1000);
+    await rejectsWith(h.pool.extract(JPEG()), "timeout");
+    assert.equal(await h.pool.whenReady(1000), true);
+    await rejectsWith(h.pool.extract(JPEG()), "timeout");
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(h.workers.length, 2, "no third thread while two are still busy");
+    assert.equal(h.pool.telemetry().parked, 2);
+    assert.equal(h.pool.isReady(), false);
+    assert.ok(h.workers.every((w) => !w.terminated));
+    // The first parked worker finally answers: it is terminated and the slot refills.
+    h.setBehaviour(answer());
+    const first = h.workers[0];
+    first.send({ type: "result", id: first.received[0].id, ok: true, width: 1, height: 1, modelTag: TAG, faces: [], ms: 1 });
+    assert.equal(await h.pool.whenReady(1000), true);
+    assert.equal(first.terminated, true);
+    assert.equal(h.workers.length, 3);
+    assert.equal(h.pool.telemetry().parked, 1);
+    assert.equal((await h.pool.extract(JPEG())).faces.length, 1);
+    await h.pool.shutdown();
+    assert.ok(h.workers[1].terminated, "shutdown stops parked workers too");
   });
 
   test("a queued task that waits longer than the budget is rejected 'timeout' (each run stays inside it)", async () => {

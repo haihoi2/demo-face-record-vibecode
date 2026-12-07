@@ -124,3 +124,23 @@ export function memoryWarnPayload(s: MemorySample, uptimeSec: number, nowMs: num
     attachments: [{ title: "Bộ nhớ máy chủ", text: "Khi hết bộ nhớ, máy chủ tự khởi động lại và ngắt nhận diện khoảng 20 giây vào thời điểm bất kỳ." }],
   };
 }
+
+/**
+ * Whole-process memory (RSS). On this site the growth is native (ONNX
+ * sessions, frame buffers), not the V8 heap: after 9 h the heap was 79 MB
+ * (2 %) while RSS was 3.4 GB, and RSS was 7.7 GB before the 06/12 restart.
+ * Warn once at warnBytes; re-arm only after RSS drops below 90 % of it.
+ */
+export function rssWarnStep(armed: boolean, rssBytes: number, warnBytes: number): { armed: boolean; warn: boolean } {
+  if (!(warnBytes > 0) || !(rssBytes >= 0)) return { armed, warn: false };
+  if (armed && rssBytes >= warnBytes) return { armed: false, warn: true };
+  if (!armed && rssBytes < warnBytes * 0.9) return { armed: true, warn: false };
+  return { armed, warn: false };
+}
+
+export function rssWarnPayload(s: MemorySample, warnBytes: number, uptimeSec: number, nowMs: number) {
+  return {
+    text: `⚠️ Máy chủ nhận diện đang dùng ${mb(s.rssBytes)} MB bộ nhớ (ngưỡng cảnh báo ${mb(warnBytes)} MB) lúc ${clockDay(nowMs)}, sau ${durationVi(uptimeSec * 1000)} chạy liên tục. Nên khởi động lại vào giờ vắng.`,
+    attachments: [{ title: "Bộ nhớ máy chủ", text: "Bộ nhớ tăng dần theo thời gian chạy. Khởi động lại mất khoảng 20 giây, nhận diện tạm dừng trong lúc đó." }],
+  };
+}
