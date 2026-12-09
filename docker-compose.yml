@@ -121,6 +121,8 @@ services:
       - GATE_WATCH_BUSY_HOLD_SECONDS=${GATE_WATCH_BUSY_HOLD_SECONDS:-}
       - FACE_EXTRACT_WORKERS=${FACE_EXTRACT_WORKERS:-}
       - FACE_EXTRACT_ORT_THREADS=${FACE_EXTRACT_ORT_THREADS:-}
+      # 0 = idle ONNX threads sleep instead of busy-waiting (all face engines); blank = ONNX Runtime default.
+      - FACE_ORT_ALLOW_SPINNING=${FACE_ORT_ALLOW_SPINNING:-}
       - DOOR_SCAN_BEST_OF_SPACING_MS=${DOOR_SCAN_BEST_OF_SPACING_MS:-}
       # Pipeline worker tuning (pipeline only; the legacy door engine is unaffected).
       - PIPELINE_FPS=${PIPELINE_FPS:-}

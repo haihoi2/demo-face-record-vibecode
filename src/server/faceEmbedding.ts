@@ -28,6 +28,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { InferenceSession, Tensor } from "onnxruntime-node";
+import { describeOrtSpinning, ortSessionExtra } from "./ortSessionOptions";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -883,6 +884,9 @@ async function createEngine(): Promise<Engine> {
     intraOpNumThreads: envNumberOrDefault("FACE_ORT_THREADS", 4),
     logSeverityLevel: ortLogSeverity() as 0 | 1 | 2 | 3 | 4,
   };
+  // FACE_ORT_ALLOW_SPINNING=0: idle intra-op threads sleep instead of busy-waiting (see ortSessionOptions.ts).
+  const extra = ortSessionExtra();
+  if (extra) opts.extra = extra;
   const t0 = Date.now();
   const [detector, recognizer] = await Promise.all([
     ort.InferenceSession.create(detPath, opts),
@@ -919,7 +923,7 @@ export async function getFaceEngine(): Promise<Engine | null> {
         engineRef = e;
         engineError = null;
         const dims = e.detectorInputDims ? `${e.detectorInputDims.width}x${e.detectorInputDims.height}` : "unknown";
-        log("info", `engine ready in ${e.loadTimeMs}ms (${e.detectorFile} input ${dims}, ${e.recognizerFile}, tag=${faceModelTagFor(e.recognizerFile)})`);
+        log("info", `engine ready in ${e.loadTimeMs}ms (${e.detectorFile} input ${dims}, ${e.recognizerFile}, tag=${faceModelTagFor(e.recognizerFile)}, spinning=${describeOrtSpinning()})`);
       })
       .catch((err) => {
         engineError = err instanceof Error ? err.message : String(err);
