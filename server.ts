@@ -157,6 +157,7 @@ import { gateAreaToPixels, normalizeGateArea } from "./src/server/pipeline/gateA
 import type { DecisionContext, TrackDecisionResult } from "./src/server/pipeline/trackDecision";
 import type { Gate, PipelineMode } from "./src/server/pipeline/contracts";
 import type { ExtractedFace, UnclearReason } from "./src/server/faceEmbedding";
+import { observeFramesBounded } from "./src/server/doorScanFrames";
 import { faceCutByFrameEdge } from "./src/server/faceFrameEdge";
 import {
   FACE_RATINGS,
@@ -2324,6 +2325,12 @@ function presenceDetectorSettings(gate: Gate): PresenceSettings {
  */
 const DOOR_SCAN_BEST_OF_EXTRA_FRAMES = envInt("DOOR_SCAN_BEST_OF_EXTRA_FRAMES", 2, 0, 4);
 const DOOR_SCAN_BEST_OF_SPACING_MS = envInt("DOOR_SCAN_BEST_OF_SPACING_MS", 250, 100, 1000);
+/**
+ * How many of a scan's own frames per stream are sent to the extraction pool at
+ * once (Taiga #605). 2 (default): the exit gate's 2 frames are looked at
+ * together instead of one after the other. 1 = the old serial loop.
+ */
+const DOOR_SCAN_FRAME_CONCURRENCY = envInt("DOOR_SCAN_FRAME_CONCURRENCY", 2, 1, 4);
 /** Scans that wanted extra pictures: all looked at, fewer (pool busy), none (no idle worker). */
 const bestOfStats = { full: 0, trimmed: 0, skipped: 0 };
 const FACE_SCAN_MAX_FRAME_INTERVAL_MS = 3000;
@@ -2729,6 +2736,7 @@ app.get(["/api/face-engine/status", "/api/face-engine/status/", "/api/face-engin
       maxObservationsPerDecision: FACE_MAX_OBSERVATIONS,
       maxFramesPerStream: FACE_SCAN_MAX_FRAMES,
       maxConcurrentStreams: SCAN_RTSP_MAX_CONCURRENT_STREAMS,
+      frameConcurrency: DOOR_SCAN_FRAME_CONCURRENCY,
       templatesPerEmployee: FACE_TEMPLATE_MAX,
       enrollMinQuality: FACE_ENROLL_MIN_QUALITY,
     },
@@ -6096,15 +6104,21 @@ async function performGateScan(input: GateScanRequest): Promise<GateScanResult> 
 
       if (faceEngine === "onnx") {
         // Observations only - the decision is fused ACROSS streams below.
-        for (let i = 0; i < grabs.length; i++) {
-          const g = grabs[i];
-          if (!g.ok || !g.jpeg) continue;
-          const observed = await observeFrame(g.jpeg, target.id, target.label, i);
+        // Up to DOOR_SCAN_FRAME_CONCURRENCY frames at once (Taiga #605); results
+        // stay in frame order, exactly as the serial loop gave them.
+        const usable = grabs.flatMap((g, i) => (g.ok && g.jpeg ? [{ jpeg: g.jpeg, i }] : []));
+        const observedPerFrame = await observeFramesBounded(
+          usable,
+          (u) => observeFrame(u.jpeg, target.id, target.label, u.i),
+          DOOR_SCAN_FRAME_CONCURRENCY
+        );
+        usable.forEach((u, k) => {
+          const observed = observedPerFrame[k];
           // Keep the pixels only when this frame contained a face; the fused
           // decision below says which of those frames is worth storing.
-          if (observed.length > 0) outcome.frameJpegs.set(i, g.jpeg);
+          if (observed.length > 0) outcome.frameJpegs.set(u.i, u.jpeg);
           outcome.observed.push(...observed);
-        }
+        });
         // Somebody is there and nobody was recognised from this picture: look at
         // the slightly older pictures too (the sharpest face gets stored). A
         // recognised employee is decided at once, as before - never delayed.
