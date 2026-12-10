@@ -140,11 +140,16 @@ describe("off-thread extraction equivalence (models)", { skip: SKIP ?? false }, 
     }
     assert.equal(off.width, main!.width);
     assert.equal(off.height, main!.height);
-    assert.equal(off.faces.length, main!.faces.length, "same number of faces");
     assert.ok(main!.faces.length > 0, "fixture must contain a face");
+    // #605: the worker returns the CLEAR faces only and counts the others by reason.
+    const mainClear = main!.faces.filter((f) => f.clear);
+    const mainUnclear: Record<string, number> = {};
+    for (const f of main!.faces) if (!f.clear) mainUnclear[f.unclearReason || "landmarks"] = (mainUnclear[f.unclearReason || "landmarks"] ?? 0) + 1;
+    assert.deepEqual(off.unclear ?? {}, mainUnclear, "unclear faces counted by the same reasons");
+    assert.equal(off.faces.length, mainClear.length, "same clear faces");
     let minCosine = 1;
-    for (let i = 0; i < main!.faces.length; i++) {
-      const a = main!.faces[i];
+    for (let i = 0; i < mainClear.length; i++) {
+      const a = mainClear[i];
       const b = off.faces[i];
       for (let k = 0; k < 4; k++) assert.ok(Math.abs(a.box[k] - b.box[k]) < 0.5, `face ${i} box[${k}] ${a.box[k]} vs ${b.box[k]}`);
       for (let p = 0; p < 5; p++) {

@@ -2,9 +2,10 @@
  * Off-thread door-scan face extraction (Taiga #507).
  *
  * `extractFacesOffThread(image)` returns what `loadImage(image)` +
- * `extractFaces(rgb)` return on the main thread (frame size + ExtractedFace[]
- * with the same boxes, landmarks, quality/sharpness/edgeEnergy/featureNorm,
- * pose, clear/unclearReason and an L2-normalised Float32Array embedding),
+ * `extractFaces(rgb, { embedUnclear: false })` return on the main thread (frame
+ * size + the CLEAR faces with the same boxes, landmarks, quality/sharpness/
+ * edgeEnergy/featureNorm, pose and an L2-normalised Float32Array embedding;
+ * unclear faces only as counts by reason, Taiga #605),
  * computed in a small fixed pool of worker threads that each own an ONNX
  * engine. See faceExtractProtocol.ts for the engine state extractFaces() reads
  * and how each worker is kept in sync with the main thread (env snapshot +
@@ -47,10 +48,12 @@ import {
   extractFingerprint,
   extractWorkerEnv,
   isAutoTileCounts,
+  isUnclearCounts,
   splitOrtThreads,
   wireFaceIssue,
   type AutoTileCounts,
   type ExtractOk,
+  type UnclearCounts,
   type ExtractFailed,
   type FaceExtractErrorCode,
   type HostToWorker,
@@ -70,6 +73,8 @@ export interface OffThreadExtraction {
   workerMs: number;
   /** Host-side time from the call to the result (includes queue wait and messaging). */
   totalMs: number;
+  /** Faces left out because they failed the clear-face gate, by reason (only when there were any). */
+  unclear?: UnclearCounts;
 }
 
 export interface ExtractCallOptions {
@@ -492,7 +497,8 @@ export class FaceExtractPool {
       this.tilesAuto.singleOnly += msg.tilesAuto.singleOnly;
       this.tilesAuto.tiled += msg.tilesAuto.tiled;
     }
-    task.resolve({ width: msg.width, height: msg.height, faces: faces!, modelTag: msg.modelTag, workerMs, totalMs: Math.round(totalMs) });
+    const unclear = msg.unclear !== undefined && isUnclearCounts(msg.unclear) ? { ...msg.unclear } : undefined;
+    task.resolve({ width: msg.width, height: msg.height, faces: faces!, modelTag: msg.modelTag, workerMs, totalMs: Math.round(totalMs), ...(unclear ? { unclear } : {}) });
   }
 
   private onFailedResult(slot: Slot, task: Task, msg: ExtractFailed): void {

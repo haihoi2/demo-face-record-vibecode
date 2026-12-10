@@ -24,6 +24,7 @@ import {
   isEngineErrorLine,
   splitOrtThreads,
   wireFaceIssue,
+  isUnclearCounts,
   type HostToWorker,
   type WorkerToHost,
 } from "../src/server/faceExtractProtocol.ts";
@@ -175,6 +176,14 @@ describe("faceExtractProtocol: pure helpers", () => {
     assert.match(wireFaceIssue(face({ box: [1, 2, 3] }))!, /box/);
     assert.match(wireFaceIssue(face({ clear: "yes" }))!, /clear/);
     assert.match(wireFaceIssue(null)!, /object/);
+  });
+
+  test("isUnclearCounts: known reasons with small non-negative integers only (#605)", () => {
+    assert.equal(isUnclearCounts({ small: 3 }), true);
+    assert.equal(isUnclearCounts({ small: 0, yaw: 2, aspect: 1, roll: 1, landmarks: 1 }), true);
+    for (const bad of [{}, { tiny: 1 }, { small: -1 }, { small: 1.5 }, { small: "1" }, { small: 1e9 }, [1], "small", 3, null, undefined]) {
+      assert.equal(isUnclearCounts(bad), false, JSON.stringify(bad));
+    }
   });
 });
 
@@ -597,6 +606,37 @@ describe("FaceExtractPool: real worker entry", () => {
       else process.env.FACE_MODEL_DIR = prev;
       fs.rmSync(empty, { recursive: true, force: true });
     }
+  });
+});
+
+describe("FaceExtractPool: unclear-face counts from workers (#605)", () => {
+  const withUnclear = (faces: unknown[], unclear: unknown): Behaviour => (w, msg) =>
+    w.send({ type: "result", id: msg.id, ok: true, width: 640, height: 480, modelTag: TAG, faces, ms: 1, unclear } as never);
+
+  test("a worker's unclear counts reach the caller next to the clear faces; absent when none", async () => {
+    const h = harness();
+    await h.pool.whenReady(1000);
+    const plain = await h.pool.extract(JPEG());
+    assert.equal(plain.unclear, undefined, "no unclear field when the worker sent none");
+    h.setBehaviour(withUnclear([face({ score: 0.9 })], { small: 2, yaw: 1 }));
+    const r = await h.pool.extract(JPEG());
+    assert.equal(r.faces.length, 1);
+    assert.deepEqual(r.unclear, { small: 2, yaw: 1 });
+    await h.pool.shutdown();
+  });
+
+  test("malformed unclear counts are dropped, the result itself still succeeds", async () => {
+    const h = harness();
+    await h.pool.whenReady(1000);
+    for (const bad of [{ tiny: 1 }, { small: -1 }, { small: 2.5 }, "small", [1], {}]) {
+      h.setBehaviour(withUnclear([], bad));
+      const r = await h.pool.extract(JPEG());
+      assert.deepEqual(r.faces, []);
+      assert.equal(r.unclear, undefined, JSON.stringify(bad));
+    }
+    assert.equal(h.pool.telemetry().completed, 6);
+    assert.equal(h.pool.telemetry().failed, 0);
+    await h.pool.shutdown();
   });
 });
 

@@ -2450,10 +2450,18 @@ async function observeFrame(
     // Off the main thread when the extraction pool runs (Taiga #507), so a scan
     // no longer stalls HTTP/SSE; the same loadImage + extractFaces in a worker.
     let width: number, height: number, detected: ExtractedFace[];
+    // Unclear faces are not embedded (Taiga #605): only their reason is counted.
+    const noteUnclear = (reason: UnclearReason, n = 1) => {
+      if (n <= 0) return;
+      clearFaceGate.unclear += n;
+      clearFaceGate.byReason[reason] += n;
+      clearFaceGate.lastUnclearAt = new Date().toISOString();
+    };
     try {
       const r = await extractFacesOffThread(image);
       ({ width, height } = r);
       detected = r.faces;
+      if (r.unclear) for (const [reason, n] of Object.entries(r.unclear)) noteUnclear(reason as UnclearReason, n ?? 0);
     } catch (err) {
       const code = isFaceExtractError(err) ? err.code : "engine_error";
       if (code === "decode_failed" || code === "invalid_input") return []; // what loadImage() -> null gave
@@ -2468,16 +2476,11 @@ async function observeFrame(
       const rgb = await loadImage(image);
       if (!rgb) return [];
       ({ width, height } = rgb);
-      detected = await extractFaces(rgb);
+      detected = await extractFaces(rgb, { embedUnclear: false, onUnclear: (reason) => noteUnclear(reason) });
     }
     const faces = detected.filter((f) => f.clear);
     clearFaceGate.clear += faces.length;
-    for (const f of detected) {
-      if (f.clear) continue;
-      clearFaceGate.unclear += 1;
-      clearFaceGate.byReason[f.unclearReason || "landmarks"] += 1;
-      clearFaceGate.lastUnclearAt = new Date().toISOString();
-    }
+    for (const f of detected) if (!f.clear) noteUnclear(f.unclearReason || "landmarks");
     return faces.map((f) => ({
       observation: {
         streamId,

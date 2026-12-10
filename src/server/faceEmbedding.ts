@@ -1566,7 +1566,22 @@ export function faceQuality(aligned: RgbImage, boxSize: number): { quality: numb
  * Faces that fail to align or embed are dropped, not thrown. Results are
  * ordered by detector score, highest first.
  */
-export async function extractFaces(input: ImageInput): Promise<ExtractedFace[]> {
+export interface ExtractFacesOptions {
+  /**
+   * false: a face that fails the clear-face gate is not aligned or embedded and
+   * is left out of the result; `onUnclear` is told its reason instead. The door
+   * scan keeps only clear faces, and 64-74% of the faces at the noon peak are
+   * unclear (mostly under 60 px): their embedding (~0.4 s each at 2 threads)
+   * was computed and then thrown away (Taiga #605). The clear faces and their
+   * fields are exactly what the default returns. Default true (enrolment and
+   * stranger promotion look at every face).
+   */
+  embedUnclear?: boolean;
+  onUnclear?: (reason: UnclearReason) => void;
+}
+
+export async function extractFaces(input: ImageInput, options: ExtractFacesOptions = {}): Promise<ExtractedFace[]> {
+  const embedUnclear = options.embedUnclear !== false;
   try {
     const engine = await getFaceEngine();
     if (!engine) return [];
@@ -1575,6 +1590,14 @@ export async function extractFaces(input: ImageInput): Promise<ExtractedFace[]> 
     const faces = await detectOnRgb(engine, img);
     const out: ExtractedFace[] = [];
     for (const f of faces) {
+      if (!embedUnclear) {
+        // The same gate as below, on the same inputs (box and landmarks), before any work.
+        const issue = clearFaceIssue(facePose(f.landmarks), CLEAR_FACE_LIMITS, Math.min(f.box[2] - f.box[0], f.box[3] - f.box[1]));
+        if (issue !== null) {
+          options.onUnclear?.(issue);
+          continue;
+        }
+      }
       const aligned = alignFace(img, f.landmarks);
       if (!aligned) continue;
       const embedded = await embedFaceWithStrength(aligned);

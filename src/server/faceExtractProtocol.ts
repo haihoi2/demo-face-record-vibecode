@@ -32,7 +32,7 @@
  * deliberately not part of the fingerprint (it is meant to differ).
  */
 
-import { CLEAR_FACE_LIMITS, EMBEDDING_DIM, getFaceEngineInfo, type ExtractedFace } from "./faceEmbedding";
+import { CLEAR_FACE_LIMITS, EMBEDDING_DIM, getFaceEngineInfo, type ExtractedFace, type UnclearReason } from "./faceEmbedding";
 import type { AutoTileCounts } from "./detectTiles";
 
 /** Why an off-thread extraction did not produce a result. The caller decides any fallback. */
@@ -195,9 +195,27 @@ export interface ExtractOk {
    * The host sums them into FaceExtractPoolTelemetry.detectTilesAuto.
    */
   tilesAuto?: AutoTileCounts;
+  /**
+   * Faces of THIS frame that failed the clear-face gate, by reason (Taiga #605).
+   * The worker no longer embeds or returns them (`faces` holds the clear ones
+   * only); the host adds these to its clear-face counters. Omitted when none.
+   */
+  unclear?: UnclearCounts;
 }
 
 export type { AutoTileCounts } from "./detectTiles";
+
+export type UnclearCounts = Partial<Record<UnclearReason, number>>;
+
+const UNCLEAR_REASONS: readonly UnclearReason[] = ["small", "landmarks", "yaw", "aspect", "roll"];
+
+/** Known reasons with small non-negative integer counts only; anything else is ignored by the host. */
+export function isUnclearCounts(v: unknown): v is UnclearCounts {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const entries = Object.entries(v as Record<string, unknown>);
+  if (entries.length === 0) return false;
+  return entries.every(([k, n]) => (UNCLEAR_REASONS as readonly string[]).includes(k) && Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 1024);
+}
 
 /** Small non-negative integer counters only; anything else is ignored by the host (never trusted blindly). */
 export function isAutoTileCounts(v: unknown): v is AutoTileCounts {
