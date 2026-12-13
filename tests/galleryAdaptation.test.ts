@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 
 import {
   DEFAULT_ADAPTATION_POLICY,
+  adaptationTier,
   planAdaptation,
   templateCoverage,
   type AdaptationPolicy,
@@ -270,4 +271,59 @@ test("onePerEvent also applies within one batch, and can be switched off", () =>
   assert.deepEqual(planAdaptation2(batch, [], 0.55).map((p) => p.observation.faceId), ["F1"]);
   const off = planAdaptation2(batch, [], 0.55, { ...DEFAULT_ADAPTATION_POLICY, onePerEvent: false });
   assert.equal(off.length, 2);
+});
+
+// ---- cold start for a camera with few templates (optional, off by default) ----
+
+const COLD: AdaptationPolicy = { ...DEFAULT_ADAPTATION_POLICY, coldStart: { belowTemplates: 3, minCosineAboveAcceptSingle: 0, minMargin: 0.15 } };
+
+test("cold start is off by default: a 0.58 grant never becomes a template", () => {
+  assert.equal(DEFAULT_ADAPTATION_POLICY.coldStart, undefined);
+  const o = obs({ matchCosine: 0.58, matchMargin: 0.25 });
+  assert.deepEqual(planAdaptation([o], [], ACCEPT_SINGLE), []);
+  assert.equal(adaptationTier(o, 0, ACCEPT_SINGLE), null);
+});
+
+test("cold start admits a grant between acceptSingle and the normal floor on a camera with no template, tagged cold", () => {
+  const o = obs({ matchCosine: 0.58, matchMargin: 0.25 });
+  const plan = planAdaptation([o], [tpl({ streamId: "cam-entry" })], ACCEPT_SINGLE, COLD);
+  assert.deepEqual(ids(plan), [o.faceId]);
+  assert.equal(plan[0].tier, "cold");
+});
+
+test("cold start keeps the floors: below acceptSingle, thin margin or low quality are refused", () => {
+  const refused = [
+    obs({ matchCosine: ACCEPT_SINGLE - 0.01, matchMargin: 0.30 }),
+    obs({ matchCosine: 0.60, matchMargin: 0.14 }),
+    obs({ matchCosine: 0.60, matchMargin: 0.30, quality: QUALITY_FLOOR - 0.01 }),
+  ];
+  assert.deepEqual(planAdaptation(refused, [], ACCEPT_SINGLE, COLD), []);
+});
+
+test("cold start margin can never be configured below the policy margin", () => {
+  const loose: AdaptationPolicy = { ...DEFAULT_ADAPTATION_POLICY, coldStart: { belowTemplates: 3, minCosineAboveAcceptSingle: -0.2, minMargin: 0.01 } };
+  assert.equal(adaptationTier(obs({ matchCosine: 0.60, matchMargin: 0.10 }), 0, ACCEPT_SINGLE, loose), null);
+  assert.equal(adaptationTier(obs({ matchCosine: 0.50, matchMargin: 0.30 }), 0, ACCEPT_SINGLE, loose), null);
+});
+
+test("cold start stops once the camera has belowTemplates templates, counting the ones planned in the same run", () => {
+  const cold = [1, 2, 3, 4, 5].map(() => obs({ matchCosine: 0.58, matchMargin: 0.25 }));
+  const plan = planAdaptation(cold, [], ACCEPT_SINGLE, COLD);
+  assert.equal(plan.length, 3);
+  assert.ok(plan.every((p) => p.tier === "cold"));
+  const full = [tpl(), tpl(), tpl({ source: "enrollment" })];
+  assert.deepEqual(planAdaptation([obs({ matchCosine: 0.58, matchMargin: 0.25 })], full, ACCEPT_SINGLE, COLD), []);
+});
+
+test("cold start counts templates per camera, not per employee", () => {
+  const other = [tpl({ streamId: "cam-entry" }), tpl({ streamId: "cam-entry" }), tpl({ streamId: "cam-entry" })];
+  const o = obs({ matchCosine: 0.58, matchMargin: 0.25, streamId: "cam-exit" });
+  assert.deepEqual(ids(planAdaptation([o], other, ACCEPT_SINGLE, COLD)), [o.faceId]);
+});
+
+test("a grant above the normal floor is tier normal even when cold start is on, and is not limited by belowTemplates", () => {
+  const strong = [1, 2, 3, 4].map(() => obs({ matchCosine: COS_FLOOR + 0.02, matchMargin: MARGIN_FLOOR + 0.05 }));
+  const plan = planAdaptation(strong, [], ACCEPT_SINGLE, COLD);
+  assert.equal(plan.length, 4);
+  assert.ok(plan.every((p) => p.tier === "normal"));
 });
