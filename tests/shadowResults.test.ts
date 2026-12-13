@@ -70,7 +70,9 @@ describe("accuracy follow-ups (2026-09-30)", () => {
 
   it("adaptation never follows a lowered door threshold", () => {
     assert.match(src, /const adaptBase = Math\.max\(DEFAULT_FUSION_THRESHOLDS\.acceptSingle, currentFusionThresholds\(\)\.acceptSingle\);/);
-    assert.match(src, /planAdaptation\(candidates, existing, adaptBase, DEFAULT_ADAPTATION_POLICY\)/);
+    assert.match(src, /planAdaptation\(candidates, existing, adaptBase, ADAPTATION_POLICY\)/);
+    // The policy is the default unless the cold-start switch is set (FACE_ADAPT_COLD_BELOW_TEMPLATES > 0).
+    assert.match(src, /if \(below <= 0\) return DEFAULT_ADAPTATION_POLICY;/);
   });
 
   it("a template made from a stranger face keeps that face's camera", () => {

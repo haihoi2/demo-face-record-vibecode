@@ -63,7 +63,7 @@ import {
   SHADOW_MATCH_WINDOW_MS,
   type ShadowResultRecord,
 } from "./src/server/shadowResults";
-import { planAdaptation, DEFAULT_ADAPTATION_POLICY } from "./src/server/galleryAdaptation";
+import { planAdaptation, DEFAULT_ADAPTATION_POLICY, type AdaptationPolicy } from "./src/server/galleryAdaptation";
 import { guardAsyncRoutes, jsonErrorHandler } from "./src/server/asyncRoutes";
 import { accessLogExportName, csvCell } from "./src/server/csv";
 import { effectivePipelineMode, parsePipelineMode, pipelineModeFromEnv } from "./src/server/pipeline/mode";
@@ -12525,6 +12525,24 @@ async function purgeExpiredShadowResults(): Promise<number> {
  * attributed to its event, listed and deletable like any other.
  */
 const ADAPTATION_EVERY_MS = 10 * 60 * 1000;
+/**
+ * Cold start (galleryAdaptation.ts ColdStartPolicy), OFF unless
+ * FACE_ADAPT_COLD_BELOW_TEMPLATES > 0. The margin floor cannot go below the
+ * policy's 0.15 and the cosine floor cannot go below acceptSingle.
+ */
+function adaptationPolicyFromEnv(): AdaptationPolicy {
+  const below = envInt("FACE_ADAPT_COLD_BELOW_TEMPLATES", 0, 0, 5);
+  if (below <= 0) return DEFAULT_ADAPTATION_POLICY;
+  return {
+    ...DEFAULT_ADAPTATION_POLICY,
+    coldStart: {
+      belowTemplates: below,
+      minCosineAboveAcceptSingle: envFloat("FACE_ADAPT_COLD_MIN_COSINE_ABOVE", 0, 0, 0.10),
+      minMargin: envFloat("FACE_ADAPT_COLD_MIN_MARGIN", DEFAULT_ADAPTATION_POLICY.minMargin, DEFAULT_ADAPTATION_POLICY.minMargin, 0.5),
+    },
+  };
+}
+const ADAPTATION_POLICY = adaptationPolicyFromEnv();
 let adaptationSince: string | null = null;
 let adaptationRunning = false;
 async function runCameraAdaptation(): Promise<number> {
@@ -12547,7 +12565,7 @@ async function runCameraAdaptation(): Promise<number> {
     // lowering the door threshold in the AI config must not loosen what becomes
     // a permanent template (live 2026-09-30 ran at 0.45 and adapted at 0.618).
     const adaptBase = Math.max(DEFAULT_FUSION_THRESHOLDS.acceptSingle, currentFusionThresholds().acceptSingle);
-    const plan = planAdaptation(candidates, existing, adaptBase, DEFAULT_ADAPTATION_POLICY);
+    const plan = planAdaptation(candidates, existing, adaptBase, ADAPTATION_POLICY);
     // Whole gallery (full records) for the cross-employee check; one build per run is enough.
     const galleryForCheck = currentGallery();
     const touched = new Map<string, number>();
@@ -12569,7 +12587,7 @@ async function runCameraAdaptation(): Promise<number> {
         sourceLogId: o.logId, streamId: o.streamId,
       });
       touched.set(o.employeeId, (touched.get(o.employeeId) || 0) + 1);
-      console.log(`[Adaptation] ${o.employeeId}: mẫu mới từ camera ${o.streamId} (sự kiện ${o.logId}, cosine ${o.matchCosine.toFixed(3)}, biên ${o.matchMargin.toFixed(3)}, chất lượng ${o.quality.toFixed(2)})${item.evictTemplateId ? ` thay ${item.evictTemplateId}` : ""}`);
+      console.log(`[Adaptation] ${o.employeeId}: mẫu mới${item.tier === "cold" ? " (bậc camera mới, cần rà soát)" : ""} từ camera ${o.streamId} (sự kiện ${o.logId}, cosine ${o.matchCosine.toFixed(3)}, biên ${o.matchMargin.toFixed(3)}, chất lượng ${o.quality.toFixed(2)})${item.evictTemplateId ? ` thay ${item.evictTemplateId}` : ""}`);
     }
     // Durable before it is announced (PostgreSQL template writes are an ordered async chain).
     await db.settleFaceTemplateWrites();

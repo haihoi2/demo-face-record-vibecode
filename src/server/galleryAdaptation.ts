@@ -39,6 +39,43 @@ export interface AdaptationPolicy {
    * days is what raises recognition.
    */
   onePerEvent: boolean;
+  /**
+   * Cold start for a camera where the employee has few templates (optional,
+   * OFF when absent). Replay of 2026-12-13 (enrol at one camera, replay the
+   * other in time order, 53 people, 14 days): the normal floor (0.65) is
+   * rarely reached from another camera's templates, so a new camera learns
+   * slowly; a floor at acceptSingle with the SAME 0.15 margin, limited to the
+   * first few templates of that camera, raised right grants from 15 to 58%
+   * (3 enrolment templates) with 0 wrong identities among labelled faces.
+   * The margin is never below `minMargin`; the quality floor, novelty rule,
+   * one-per-event rule and the cross-employee check in server.ts all still apply.
+   */
+  coldStart?: ColdStartPolicy;
+}
+
+export interface ColdStartPolicy {
+  /** Applies only while the employee has fewer than this many templates (any source) on that camera. */
+  belowTemplates: number;
+  /** Cosine must exceed acceptSingle by this much (0 = the door's own single-frame threshold). */
+  minCosineAboveAcceptSingle: number;
+  /** Margin to the runner-up; planAdaptation never uses less than the policy's `minMargin`. */
+  minMargin: number;
+}
+
+/** Whether an observation passes the normal floors, the cold-start floors only, or neither. */
+export function adaptationTier(
+  o: Pick<RecognisedFaceObservation, "matchCosine" | "matchMargin" | "quality" | "streamId">,
+  templatesOnCamera: number,
+  acceptSingle: number,
+  policy: AdaptationPolicy = DEFAULT_ADAPTATION_POLICY,
+): "normal" | "cold" | null {
+  if (!o.streamId || !(o.quality >= policy.minQuality)) return null;
+  if (o.matchCosine >= acceptSingle + policy.minCosineAboveAcceptSingle && o.matchMargin >= policy.minMargin) return "normal";
+  const c = policy.coldStart;
+  if (!c || !(c.belowTemplates > 0) || templatesOnCamera >= c.belowTemplates) return null;
+  const cosFloor = acceptSingle + Math.max(0, c.minCosineAboveAcceptSingle);
+  const marginFloor = Math.max(policy.minMargin, c.minMargin);
+  return o.matchCosine >= cosFloor && o.matchMargin >= marginFloor ? "cold" : null;
 }
 
 export const DEFAULT_ADAPTATION_POLICY: Readonly<AdaptationPolicy> = Object.freeze({
@@ -81,6 +118,8 @@ export interface ExistingTemplate {
 
 export interface AdaptationPlanItem {
   observation: RecognisedFaceObservation;
+  /** "cold" when the observation passed only the cold-start floors (logged for the operator's review). */
+  tier: "normal" | "cold";
   /** Template of the same camera to evict first (lowest quality adaptation template), when the camera is at its cap. */
   evictTemplateId?: string;
 }
@@ -105,17 +144,17 @@ export function planAdaptation(
     const key = `${t.employeeId}|${t.streamId || ""}`;
     (byKey.get(key) || byKey.set(key, []).get(key)!).push(t);
   }
+  // Pre-filter on the loosest floors; the tier is decided per observation in the
+  // loop, against the templates that camera has AT THAT POINT (planned ones included).
   const eligible = observations
-    .filter((o) =>
-      o.streamId &&
-      o.matchCosine >= acceptSingle + policy.minCosineAboveAcceptSingle &&
-      o.matchMargin >= policy.minMargin &&
-      o.quality >= policy.minQuality)
+    .filter((o) => adaptationTier(o, 0, acceptSingle, policy) !== null)
     .sort((a, b) => (b.quality - a.quality) || b.capturedAt.localeCompare(a.capturedAt));
 
   for (const o of eligible) {
     const key = `${o.employeeId}|${o.streamId}`;
     const cam = byKey.get(key) || [];
+    const tier = adaptationTier(o, cam.length, acceptSingle, policy);
+    if (!tier) continue;
     if (policy.onePerEvent && cam.some((t) => t.sourceLogId && t.sourceLogId === o.logId)) continue;
     if (cam.some((t) => cosine(t.embedding, o.embedding) >= 1 - policy.minNovelty)) continue;
     const adaptive = cam.filter((t) => t.source === "adaptation");
@@ -125,7 +164,7 @@ export function planAdaptation(
       if (worst.quality >= o.quality) continue;
       evictTemplateId = worst.id;
     }
-    plan.push({ observation: o, evictTemplateId });
+    plan.push({ observation: o, tier, evictTemplateId });
     const next = cam.filter((t) => t.id !== evictTemplateId);
     next.push({ id: `planned:${o.faceId}`, employeeId: o.employeeId, streamId: o.streamId, source: "adaptation", quality: o.quality, embedding: o.embedding, sourceLogId: o.logId });
     byKey.set(key, next);
