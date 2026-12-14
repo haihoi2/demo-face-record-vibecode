@@ -64,6 +64,7 @@ import {
   type ShadowResultRecord,
 } from "./src/server/shadowResults";
 import { planAdaptation, DEFAULT_ADAPTATION_POLICY, type AdaptationPolicy } from "./src/server/galleryAdaptation";
+import { DEFAULT_ENROL_MAX_SIMILARITY, ENROL_TARGET, enrolmentProgress, isTooSimilar, nearestSameCamera } from "./src/server/enrolDiversity";
 import { guardAsyncRoutes, jsonErrorHandler } from "./src/server/asyncRoutes";
 import { accessLogExportName, csvCell } from "./src/server/csv";
 import { effectivePipelineMode, parsePipelineMode, pipelineModeFromEnv } from "./src/server/pipeline/mode";
@@ -2175,6 +2176,12 @@ function envInt(name: string, fallback: number, min: number, max: number): numbe
 /** Minimum capture quality an enrolment frame must reach to become a template. */
 const FACE_ENROLL_MIN_QUALITY = envFloat("FACE_ENROLL_MIN_QUALITY", 0.25);
 /**
+ * A live-capture enrolment frame at or above this cosine to a template the
+ * employee already has on that camera is refused as "too-similar"
+ * (enrolDiversity.ts). 1 switches the rule off.
+ */
+const FACE_ENROLL_MAX_SIMILARITY = envFloat("FACE_ENROLL_MAX_SIMILARITY", DEFAULT_ENROL_MAX_SIMILARITY, 0.8, 1);
+/**
  * Below this capture quality a stranger snapshot is not worth storing.
  * Measured on this site: across 1,314 scans no capture under 0.273 has ever
  * produced a grant, and the 0.00-0.25 band (154 scans) yielded none. Those
@@ -2772,6 +2779,8 @@ interface EnrollOutcome {
   /** Best quality seen, when a face was found but rejected for quality. */
   quality?: number;
   detectedFaces?: number;
+  /** Cosine to the nearest same-camera template, when rejected as "too-similar". */
+  similarity?: number;
 }
 
 /**
@@ -2782,7 +2791,7 @@ interface EnrollOutcome {
 async function enrollTemplateFromImage(
   employeeId: string,
   image: string | Buffer,
-  opts: { source: "enrollment" | "merge" | "manual" | "auto"; streamId?: string; sourceLogId?: string; minQuality?: number }
+  opts: { source: "enrollment" | "merge" | "manual" | "auto"; streamId?: string; sourceLogId?: string; minQuality?: number; /** Live capture only: refuse a frame nearly identical to a same-camera template. */ maxSimilarity?: number }
 ): Promise<EnrollOutcome> {
   if (!faceEngineActive()) {
     return { rejected: activeFaceEngine() === "unavailable" ? "engine-unavailable" : "engine-disabled" };
@@ -2810,6 +2819,11 @@ async function enrollTemplateFromImage(
     }
     if (best.quality < minQuality) {
       return { rejected: "low-quality", quality: Math.round(best.quality * 1000) / 1000, detectedFaces: faces.length };
+    }
+    // Frames of one capture are close in time: a near-identical one adds no new view (enrolDiversity.ts).
+    const nearest = nearestSameCamera(best.embedding, db.getFaceTemplatesForEmployee(employeeId), opts.streamId, cosine);
+    if (isTooSimilar(nearest, opts.maxSimilarity)) {
+      return { rejected: "too-similar", similarity: Math.round(nearest * 1000) / 1000, quality: Math.round(best.quality * 1000) / 1000, detectedFaces: faces.length };
     }
     const evicted = enforceTemplateCap(employeeId, 1);
     const rec = db.saveFaceTemplate({
@@ -8622,6 +8636,7 @@ app.get(EMPLOYEE_TEMPLATE_ROUTES, requireOperatorRole("viewer"), (req, res) => {
     modelTag,
     count: rows.length,
     max: FACE_TEMPLATE_MAX,
+    enrolTarget: { min: ENROL_TARGET.min, max: ENROL_TARGET.max },
     usableCount: rows.filter((t) => t.modelTag === modelTag).length,
     coverage: templateCoverageFor(employee.id),
     byStream: rows.reduce<Record<string, number>>((acc, t) => {
@@ -8813,6 +8828,7 @@ app.post(EMPLOYEE_TEMPLATE_CAPTURE_ROUTES, requireOperatorRole("operator"), requ
       source: "enrollment",
       streamId: target.id,
       minQuality: qualityGate,
+      maxSimilarity: FACE_ENROLL_MAX_SIMILARITY,
     });
     if (outcome.saved) {
       saved.push({ ...outcome.saved, frameIndex: i, evictedTemplateIds: outcome.evicted || [] });
@@ -8823,6 +8839,7 @@ app.post(EMPLOYEE_TEMPLATE_CAPTURE_ROUTES, requireOperatorRole("operator"), requ
         quality: outcome.quality,
         detectedFaces: outcome.detectedFaces ?? 0,
         minQuality: qualityGate,
+        ...(outcome.similarity !== undefined ? { similarity: outcome.similarity, maxSimilarity: FACE_ENROLL_MAX_SIMILARITY } : {}),
       });
     }
   }
@@ -8872,6 +8889,8 @@ app.post(EMPLOYEE_TEMPLATE_CAPTURE_ROUTES, requireOperatorRole("operator"), requ
     rejected,
     templateCount: templates.length,
     templateMax: FACE_TEMPLATE_MAX,
+    // Operator-made templates on this camera against the 3-to-5 target (enrolDiversity.ts).
+    enrolment: enrolmentProgress(templates, target.id),
     captureDurationMs: Date.now() - tStart,
   });
 });

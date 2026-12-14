@@ -74,7 +74,10 @@ interface CaptureResponse {
     frameIndex?: number;
     minQuality?: number;
     detectedFaces?: number;
+    similarity?: number;
   }>;
+  /** Operator-made templates on the captured camera against the 3-to-5 target. */
+  enrolment?: { streamId?: string; enrolled?: number; min?: number; max?: number; missing?: number; complete?: boolean };
 }
 
 /** GET /api/employees/:id/templates */
@@ -105,8 +108,12 @@ interface FlatStream {
   enabled: boolean;
 }
 
-/** Interval between grabbed frames; slow enough that frames are not near-duplicates. */
-const CAPTURE_FRAME_INTERVAL_MS = 400;
+/** Interval between grabbed frames: one second gives the employee time to turn the head a little, so the
+ *  frames are different views (the server refuses a frame nearly identical to an existing template). */
+const CAPTURE_FRAME_INTERVAL_MS = 1000;
+/** Operator-made templates per camera the screen asks for (server: enrolDiversity.ts ENROL_TARGET). */
+const ENROL_TARGET_MIN = 3;
+const ENROL_TARGET_MAX = 5;
 
 /** Server default for FACE_ENROLL_MIN_QUALITY, used only until the real value
  *  arrives from GET /api/face-engine/status. */
@@ -142,6 +149,7 @@ const REJECT_REASONS: Record<string, string> = {
   "no-face": "Không thấy khuôn mặt nào trong khung hình",
   "low-quality": "Khuôn mặt quá nhỏ hoặc quá mờ so với ngưỡng chất lượng",
   "duplicate": "Ảnh này đã được đăng ký làm mẫu cho nhân viên này",
+  "too-similar": "Khung này gần giống hệt một mẫu đã có của camera này — hãy xoay nhẹ đầu rồi chụp lại",
   "not-frontal": "Khuôn mặt không nhìn thẳng vào camera (quay đi, cúi hoặc nghiêng) — hãy chụp lại khi nhìn thẳng",
   "frame-grab-failed": "Không lấy được khung hình từ camera",
   "engine-disabled": "Động cơ nhận diện thật chưa được bật trên máy chủ",
@@ -224,7 +232,7 @@ export const EmployeeRegistration: React.FC<EmployeeRegistrationProps> = ({
   /** Gate id of the enrolment camera picker. */
   const [enrollGate, setEnrollGate] = useState<string>("exit");
   const [enrollStreamId, setEnrollStreamId] = useState<string>("");
-  const [enrollFrames, setEnrollFrames] = useState<number>(3);
+  const [enrollFrames, setEnrollFrames] = useState<number>(ENROL_TARGET_MAX);
 
   const [capturing, setCapturing] = useState<boolean>(false);
   const [captureResult, setCaptureResult] = useState<CaptureResponse | null>(null);
@@ -1145,9 +1153,10 @@ export const EmployeeRegistration: React.FC<EmployeeRegistrationProps> = ({
 
             <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              Mỗi khung cách nhau {CAPTURE_FRAME_INTERVAL_MS} ms; chụp {enrollFrames} khung mất khoảng{" "}
-              {((enrollFrames - 1) * CAPTURE_FRAME_INTERVAL_MS) / 1000 + 1} giây. Nhiều khung hơn giúp
-              loại bỏ khung mờ, nhưng nhân viên phải đứng yên trước camera lâu hơn.
+              Mỗi người nên có {ENROL_TARGET_MIN} đến {ENROL_TARGET_MAX} mẫu khác nhau trên mỗi camera. Mỗi khung cách nhau{" "}
+              {CAPTURE_FRAME_INTERVAL_MS / 1000} giây; chụp {enrollFrames} khung mất khoảng{" "}
+              {((enrollFrames - 1) * CAPTURE_FRAME_INTERVAL_MS) / 1000 + 1} giây. Trong lúc chụp, nhân viên nhìn vào
+              camera và xoay nhẹ đầu sang trái, sang phải, hơi ngẩng, hơi cúi: khung gần giống hệt mẫu đã có sẽ bị loại.
             </p>
 
             {streamsError && (
@@ -1181,6 +1190,17 @@ export const EmployeeRegistration: React.FC<EmployeeRegistrationProps> = ({
                   Kết quả lần chụp vừa rồi
                 </div>
                 <div className="p-4 space-y-3">
+                  {typeof captureResult.enrolment?.enrolled === "number" && (
+                    <p
+                      id="enrol-progress"
+                      className={`text-[11px] font-semibold ${captureResult.enrolment.complete ? "text-emerald-800" : "text-amber-800"}`}
+                    >
+                      Camera này hiện có {captureResult.enrolment.enrolled} mẫu đăng ký của nhân viên.{" "}
+                      {captureResult.enrolment.complete
+                        ? `Đã đạt mức tối thiểu ${captureResult.enrolment.min ?? ENROL_TARGET_MIN} mẫu.`
+                        : `Cần thêm ${captureResult.enrolment.missing ?? 0} mẫu để đạt ${captureResult.enrolment.min ?? ENROL_TARGET_MIN} mẫu: hãy chụp lại với góc mặt khác.`}
+                    </p>
+                  )}
                   {(captureResult.saved || []).length === 0 && (captureResult.rejected || []).length === 0 && (
                     <p className="text-[11px] text-slate-500">
                       Máy chủ không trả về mẫu nào được lưu hoặc bị loại. Hãy thử lại khi có người
