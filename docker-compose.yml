@@ -123,6 +123,10 @@ services:
       - FACE_EXTRACT_ORT_THREADS=${FACE_EXTRACT_ORT_THREADS:-}
       # 0 = idle ONNX threads sleep instead of busy-waiting (all face engines); blank = ONNX Runtime default.
       - FACE_ORT_ALLOW_SPINNING=${FACE_ORT_ALLOW_SPINNING:-}
+      # Camera adaptation cold start; blank = off (see .env.example).
+      - FACE_ADAPT_COLD_BELOW_TEMPLATES=${FACE_ADAPT_COLD_BELOW_TEMPLATES:-}
+      - FACE_ADAPT_COLD_MIN_COSINE_ABOVE=${FACE_ADAPT_COLD_MIN_COSINE_ABOVE:-}
+      - FACE_ADAPT_COLD_MIN_MARGIN=${FACE_ADAPT_COLD_MIN_MARGIN:-}
       - DOOR_SCAN_BEST_OF_SPACING_MS=${DOOR_SCAN_BEST_OF_SPACING_MS:-}
       # Pipeline worker tuning (pipeline only; the legacy door engine is unaffected).
       - PIPELINE_FPS=${PIPELINE_FPS:-}
