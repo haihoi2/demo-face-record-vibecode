@@ -46,7 +46,25 @@ stranger set; two cameras only; the replay grants per frame, the live door also 
 
 `docker build --target tester` from the worktree, then `npm test` (1650 tests, 1640 pass, 0 fail,
 10 skipped), `npm run lint` (exit 0), `npm run build` (exit 0). Containers ran with `--network none`.
-Not run: integration tests against a database; a dev run with the switch on.
+Not run: integration tests against a database.
+
+## Dev run 2026-12-14 (isolated gateway, internal network, tmpfs database)
+
+Image built from this branch; employees (no photos), templates and the last 24 h of recognised faces
+(about 480, no crops) copied read-only from live; `FACE_ACCEPT_SINGLE=0.55` as live; one adaptation run.
+
+| Gallery | Switch | New templates | Cold tier | People | Lowest score learned |
+|---|---|---|---|---|---|
+| exit templates removed | off | 77 | 0 | 32 | 0.650 |
+| exit templates removed | on (3 / 0 / 0.15) | 121 | 50 | 40 | 0.552 |
+| as live | off | 0 | 0 | 0 | n/a |
+| as live | on (3 / 0 / 0.15) | 3 | 3 | 3 | 0.565 |
+
+Every new template belongs to the employee of its source face; 0 refused by the cross-employee check;
+0 job errors. Limit: the stored score of each face was computed live against the full gallery, so the
+"removed" rows prove the wiring and the limits, not real cross-camera scores (the replay above does).
+Trap found: without an AI config row the gateway default is 0.72, not 0.55; set `FACE_ACCEPT_SINGLE`
+in any test replica.
 
 ## Risks, rollback, open questions
 
