@@ -201,6 +201,9 @@ export function updateGateInConfig(
 /** The admin's step-by-step guide for adding a gate, served from public/huong-dan/. */
 export const ADD_GATE_GUIDE_PATH = "/huong-dan/them-cong.html";
 
+/** The operator's step-by-step guide for enrolling a face from a gate camera, served from public/huong-dan/. */
+export const ENROL_GUIDE_PATH = "/huong-dan/dang-ky-khuon-mat.html";
+
 export interface GateDraft {
   id: string;
   label: string;
