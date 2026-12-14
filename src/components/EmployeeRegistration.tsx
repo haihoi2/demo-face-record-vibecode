@@ -29,7 +29,7 @@ import {
   GateStreamSource,
 } from "../types";
 import { safeJsonFetch, compressImage } from "../utils/api";
-import { directionLabel, gateDisplayLabel, gatesOf } from "../utils/gates";
+import { ENROL_GUIDE_PATH, directionLabel, gateDisplayLabel, gatesOf } from "../utils/gates";
 import { ProtectedImage } from "./ProtectedImage";
 import { EmployeeEditDialog } from "./EmployeeEditDialog";
 import { TemplateAuditPanel } from "./TemplateAuditPanel";
@@ -1012,6 +1012,15 @@ export const EmployeeRegistration: React.FC<EmployeeRegistrationProps> = ({
                 Máy chủ chụp trực tiếp vài khung hình từ camera bạn chọn và trích vector đặc trưng
                 512 chiều - đây là dữ liệu thực sự được dùng để nhận diện tại cổng.
               </p>
+              <a
+                id="link-enrol-guide"
+                href={ENROL_GUIDE_PATH}
+                target="_blank"
+                rel="noopener"
+                className="mt-1 inline-block text-xs font-semibold text-indigo-700 underline"
+              >
+                Hướng dẫn đăng ký khuôn mặt
+              </a>
             </div>
           </div>
           <button

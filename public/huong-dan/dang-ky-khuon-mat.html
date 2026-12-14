@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Đăng ký khuôn mặt Gate Watch</title>
+<style>
+:root{
+  --ground:#f6f7fb; --paper:#ffffff; --ink:#1b2135; --muted:#5b6380; --line:#dfe3ee;
+  --accent:#4f46e5; --accent-soft:#eceafd; --accent-ink:#3730a3;
+  --warn:#b45309; --warn-soft:#fff6e6; --ok:#047857; --ok-soft:#e9f8f1; --bad:#be123c; --bad-soft:#fdeef2;
+  --chip:#eef0f7; --chip-ink:#2a3150;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#10131d; --paper:#171b28; --ink:#e6e8f2; --muted:#9aa1bd; --line:#2a3044;
+    --accent:#8b86f7; --accent-soft:#25234a; --accent-ink:#c9c6ff;
+    --warn:#f2b45a; --warn-soft:#2e2413; --ok:#5fd3a6; --ok-soft:#14291f; --bad:#f58aa5; --bad-soft:#2e1520;
+    --chip:#232838; --chip-ink:#d6d9e8;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#10131d; --paper:#171b28; --ink:#e6e8f2; --muted:#9aa1bd; --line:#2a3044;
+  --accent:#8b86f7; --accent-soft:#25234a; --accent-ink:#c9c6ff;
+  --warn:#f2b45a; --warn-soft:#2e2413; --ok:#5fd3a6; --ok-soft:#14291f; --bad:#f58aa5; --bad-soft:#2e1520;
+  --chip:#232838; --chip-ink:#d6d9e8;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:16px/1.65 var(--sans)}
+.wrap{max-width:760px;margin:0 auto;padding:40px 16px 72px;display:flex;flex-direction:column;gap:28px}
+header{display:flex;flex-direction:column;gap:10px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink);font-weight:600}
+h1{font-size:34px;line-height:1.2;margin:0;text-wrap:balance;font-weight:700}
+h2{font-size:22px;line-height:1.3;margin:0;text-wrap:balance}
+h3{font-size:17px;margin:0}
+p{margin:0;max-width:65ch}
+.lead{color:var(--muted);font-size:17px}
+section{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px}
+ul,ol{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+li{max-width:65ch}
+.ui{display:inline-block;font-weight:600;font-size:14px;background:var(--chip);color:var(--chip-ink);border:1px solid var(--line);border-radius:6px;padding:0 7px;line-height:1.7;white-space:nowrap}
+.page{font-weight:600;color:var(--accent-ink)}
+code{font-family:var(--mono);font-size:13.5px;background:var(--chip);color:var(--chip-ink);border-radius:5px;padding:1px 5px}
+.steps{list-style:none;padding:0;gap:16px;counter-reset:s}
+.step{counter-increment:s;display:grid;grid-template-columns:40px 1fr;gap:14px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.step::before{content:counter(s);width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--paper);display:grid;place-items:center;font-weight:700;font-size:15px}
+.step > div{display:flex;flex-direction:column;gap:10px;min-width:0}
+.who{font-size:13px;color:var(--muted)}
+.opt{font-size:12px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 8px;margin-left:6px;vertical-align:2px}
+.note{border-radius:10px;padding:12px 14px;font-size:15px;display:flex;flex-direction:column;gap:6px}
+.note.warn{background:var(--warn-soft);border-left:3px solid var(--warn)}
+.note.ok{background:var(--ok-soft);border-left:3px solid var(--ok)}
+.note.bad{background:var(--bad-soft);border-left:3px solid var(--bad)}
+.note b{font-weight:600}
+.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.limit{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.limit .n{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent-ink)}
+.limit .l{font-size:14px;color:var(--muted)}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+table{border-collapse:collapse;width:100%;font-size:14.5px;min-width:560px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:500}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.two{grid-template-columns:1fr}h1{font-size:28px}.step{grid-template-columns:1fr}.step::before{margin-bottom:-4px}}
+.back{font-size:14px;font-weight:600;text-decoration:none;align-self:flex-start}
+.back:hover{text-decoration:underline}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+a{color:var(--accent-ink)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<header>
+  <a class="back" href="/">Về trang Gate Watch</a>
+  <span class="eyebrow">SmartFace Gate Watch · Hướng dẫn cho người vận hành</span>
+  <h1>Đăng ký khuôn mặt cho một nhân viên</h1>
+  <p class="lead">Mỗi người cần 3 đến 5 mẫu khuôn mặt khác nhau trên từng camera mà họ đi qua. Làm theo các bước dưới đây trên trang <span class="page">Đăng Ký Khuôn Mặt</span>.</p>
+</header>
+
+<section>
+  <h2>Trước khi bắt đầu</h2>
+  <div class="card">
+    <ul>
+      <li><b>Nhân viên có mặt tại cổng.</b> Máy chủ chụp thẳng từ camera của cổng, nên người được đăng ký phải đứng trước camera đó.</li>
+      <li><b>Đăng ký riêng cho từng camera.</b> Mẫu chụp ở camera cổng vào không thay được mẫu ở camera cổng ra. Người đi qua hai cổng cần mẫu ở cả hai.</li>
+      <li><b>Vị trí đứng.</b> Đứng đúng chỗ mọi người vẫn quẹt mặt hằng ngày, trong vùng cổng, mặt đủ sáng, không khẩu trang, không kính râm, không đội mũ che trán.</li>
+    </ul>
+  </div>
+  <div class="limits">
+    <div class="limit"><span class="n">3 đến 5</span><span class="l">mẫu nên có cho mỗi người trên mỗi camera</span></div>
+    <div class="limit"><span class="n">5</span><span class="l">khung tối đa cho một lần chụp</span></div>
+    <div class="limit"><span class="n">1 giây</span><span class="l">nghỉ giữa hai khung liên tiếp trong một lần chụp</span></div>
+    <div class="limit"><span class="n">12</span><span class="l">mẫu đăng ký tối đa cho một nhân viên, tính mọi camera</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Các bước</h2>
+  <ol class="steps">
+
+    <li class="step"><div>
+      <h3>Tạo hồ sơ nhân viên <span class="opt">chỉ khi người này chưa có hồ sơ</span></h3>
+      <p>Mở trang <span class="page">Đăng Ký Khuôn Mặt</span>. Ở khung trên cùng, nhập <span class="ui">Họ và Tên Nhân Viên</span> và <span class="ui">Mã Số Nhân Viên (Employee ID)</span>, thêm ảnh bằng <span class="ui">Bật Camera</span> hoặc <span class="ui">Tải Tệp Lên</span>, rồi bấm <span class="ui">Lưu &amp; Kích Hoạt Nhận Diện Cho Nhân Viên</span>.</p>
+      <div class="note warn">
+        <b>Ảnh hồ sơ chưa đủ để mở cửa</b>
+        <span>Ảnh ở bước này chỉ là ảnh hồ sơ. Cổng nhận diện bằng các mẫu chụp từ camera cổng ở các bước sau.</span>
+      </div>
+    </div></li>
+
+    <li class="step"><div>
+      <h3>Chọn nhân viên, cổng và camera</h3>
+      <p>Kéo xuống khung <span class="ui">Đăng Ký Khuôn Mặt Từ Camera Cổng (Theo Từng Camera)</span>. Chọn lần lượt <span class="ui">Nhân viên</span>, <span class="ui">Cổng</span> và <span class="ui">Camera</span>.</p>
+      <p>Cách nhanh hơn: trong danh sách nhân viên ở cuối trang, bấm <span class="ui">Đăng Ký Camera</span> trên dòng của người đó.</p>
+    </div></li>
+
+    <li class="step"><div>
+      <h3>Hướng dẫn nhân viên đứng và xoay đầu</h3>
+      <p>Để ô <span class="ui">Khung</span> ở 5. Một lần chụp 5 khung mất khoảng 5 giây. Trong lúc đó nhân viên nhìn vào camera và đổi nhẹ góc mặt sau mỗi giây:</p>
+      <ul>
+        <li>nhìn thẳng,</li>
+        <li>xoay nhẹ sang trái,</li>
+        <li>xoay nhẹ sang phải,</li>
+        <li>hơi ngẩng,</li>
+        <li>hơi cúi.</li>
+      </ul>
+      <div class="two">
+        <div class="note ok"><b>Nên</b><span>Xoay rất nhẹ, mắt vẫn nhìn về phía camera. Người đeo kính hằng ngày thì cứ đeo kính.</span></div>
+        <div class="note warn"><b>Không nên</b><span>Đứng yên như chụp ảnh thẻ, hoặc quay hẳn mặt đi. Khung giống hệt mẫu đã có và khung không nhìn thẳng đều bị loại.</span></div>
+      </div>
+    </div></li>
+
+    <li class="step"><div>
+      <h3>Bấm chụp</h3>
+      <p>Bấm <span class="ui">Chụp &amp; Đăng Ký</span> và chờ đến khi nút hết hiện <span class="ui">Đang chụp...</span>. Lúc máy chủ bận, một lần chụp có thể mất đến nửa phút. Đừng bấm lại trong lúc chờ.</p>
+    </div></li>
+
+    <li class="step"><div>
+      <h3>Đọc kết quả và chụp thêm nếu thiếu</h3>
+      <p>Khung <span class="ui">Kết quả lần chụp vừa rồi</span> cho biết số mẫu đã lưu, số khung bị loại và camera này hiện có bao nhiêu mẫu đăng ký của nhân viên.</p>
+      <ul>
+        <li>Thấy <b>Đã đạt mức tối thiểu 3 mẫu</b>: camera này đã xong.</li>
+        <li>Thấy <b>Cần thêm … mẫu</b>: cho nhân viên đổi góc mặt rồi bấm <span class="ui">Chụp &amp; Đăng Ký</span> lần nữa.</li>
+      </ul>
+      <p>Có khung bị loại là bình thường. Chỉ cần đủ số mẫu được lưu.</p>
+    </div></li>
+
+    <li class="step"><div>
+      <h3>Lặp lại cho từng camera khác</h3>
+      <p>Đổi <span class="ui">Cổng</span> và <span class="ui">Camera</span>, đưa nhân viên sang cổng đó rồi làm lại bước 3 đến 5. Trong khung mẫu theo từng camera, camera còn ghi <b>Chưa đăng ký</b> là nơi người này chưa được nhận diện. Bấm <span class="ui">Chọn camera này</span> để chuyển nhanh sang camera đó.</p>
+    </div></li>
+
+  </ol>
+</section>
+
+<section>
+  <h2>Kiểm tra sau khi đăng ký</h2>
+  <div class="card">
+    <ul>
+      <li>Trong khung mẫu theo từng camera, mỗi camera người này đi qua có từ 3 mẫu trở lên.</li>
+      <li>Trong danh sách nhân viên, dòng của người đó không còn chữ <b>thiếu</b> ở camera nào.</li>
+      <li>Cho nhân viên đi qua cổng một lần như bình thường và xem trang <span class="page">Nhật Ký Vào Ra</span> có ghi đúng tên.</li>
+    </ul>
+    <p>Muốn tìm những người còn thiếu mẫu, dùng ô lọc <span class="ui">Thiếu mẫu trên camera…</span> phía trên danh sách nhân viên.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Khi một khung bị loại</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Lý do hiện trên màn hình</th><th>Cách xử lý</th></tr></thead>
+      <tbody>
+        <tr><td>Không thấy khuôn mặt nào trong khung hình</td><td>Nhân viên chưa đứng trong vùng cổng. Cho đứng đúng chỗ quẹt mặt rồi chụp lại.</td></tr>
+        <tr><td>Khuôn mặt quá nhỏ hoặc quá mờ so với ngưỡng chất lượng</td><td>Đứng gần camera hơn, đứng yên người, tránh ngược sáng.</td></tr>
+        <tr><td>Khuôn mặt không nhìn thẳng vào camera</td><td>Xoay ít lại. Mắt vẫn phải nhìn về phía camera.</td></tr>
+        <tr><td>Khung này gần giống hệt một mẫu đã có của camera này</td><td>Đổi góc mặt rõ hơn một chút giữa các khung rồi chụp lại.</td></tr>
+        <tr><td>Ảnh này đã được đăng ký làm mẫu cho nhân viên này</td><td>Không cần làm gì. Mẫu đó đã có sẵn.</td></tr>
+        <tr><td>Không lấy được khung hình từ camera</td><td>Camera đang mất tín hiệu. Xem trạng thái camera, chờ một lát rồi thử lại.</td></tr>
+        <tr><td>Cụm xử lý đang quá tải</td><td>Chờ đúng số giây màn hình báo rồi chụp lại. Lần đó chưa có mẫu nào được lưu.</td></tr>
+        <tr><td>Động cơ nhận diện chưa được bật, không nạp được mô hình, hoặc báo lỗi</td><td>Báo người phụ trách hệ thống. Chụp lại không giải quyết được.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Điều nên biết</h2>
+  <div class="card">
+    <ul>
+      <li><b>Kho mẫu đầy.</b> Mỗi nhân viên giữ tối đa 12 mẫu đăng ký. Khi đầy, mẫu chất lượng thấp nhất bị thay bằng mẫu mới.</li>
+      <li><b>Mẫu do máy chủ tự thêm.</b> Sau những lượt nhận diện chắc chắn, máy chủ có thể tự thêm mẫu cho camera đó. Các mẫu này có nhãn riêng trong danh sách, không tính vào mức 3 đến 5 mẫu, và xóa được như mẫu khác.</li>
+      <li><b>Xóa mẫu.</b> Mẫu chụp nhầm người hoặc quá xấu thì bấm biểu tượng xóa ở cuối dòng của mẫu đó, có chú thích <span class="ui">Xóa mẫu này</span>, rồi chụp lại.</li>
+      <li><b>Dữ liệu sinh trắc học.</b> Mẫu khuôn mặt là dữ liệu nhạy cảm. Chỉ đăng ký cho người đã đồng ý và xóa mẫu khi người đó nghỉ việc.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>Viết theo giao diện bản đang chạy ngày 14/12/2026. Tên nút và tên trang trong hướng dẫn này lấy đúng theo giao diện.</footer>
+</main>
+</body>
+</html>
