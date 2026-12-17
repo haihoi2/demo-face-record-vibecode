@@ -157,7 +157,7 @@ describe("server wiring", () => {
     const body = fnBody("notifyFromPipeline");
     assert.match(body, /gateNotices\.claim\(gate, emp\.id, "pipeline", Date\.now\(\)\)/);
     assert.match(body, /sendEtonWebhook\(/);
-    for (const forbidden of [/unlockDoor/, /saveAccessLog/, /accessLogs\.unshift/, /photoSnapshot/, /broadcastSSE\("access_granted"/, /saveStrangerFace/]) {
+    for (const forbidden of [/unlockDoor/, /saveAccessLog/, /accessLogs\.unshift/, /rememberAccessLog/, /photoSnapshot/, /broadcastSSE\("access_granted"/, /saveStrangerFace/]) {
       assert.doesNotMatch(body, forbidden);
     }
   });
@@ -175,7 +175,7 @@ describe("server wiring", () => {
     );
     // The access-log row, the SSE event and the unlock are written before and regardless of the claim.
     const grant = src.slice(src.indexOf("// 2. One GRANTED row per employee"), src.indexOf("const notice = pipelineNotifyActive(gateKey)"));
-    assert.match(grant, /accessLogs\.unshift\(accessLog\);/);
+    assert.match(grant, /rememberAccessLog\(accessLogs, accessLog\);/);
     assert.match(grant, /broadcastSSE\("access_granted"/);
   });
 
