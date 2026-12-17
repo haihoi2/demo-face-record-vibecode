@@ -67,6 +67,7 @@ import { planAdaptation, DEFAULT_ADAPTATION_POLICY, type AdaptationPolicy } from
 import { DEFAULT_ENROL_MAX_SIMILARITY, ENROL_TARGET, enrolmentProgress, isTooSimilar, nearestSameCamera } from "./src/server/enrolDiversity";
 import { guardAsyncRoutes, jsonErrorHandler } from "./src/server/asyncRoutes";
 import { accessLogExportName, csvCell } from "./src/server/csv";
+import { recentAccessLogsFrom, rememberAccessLog } from "./src/server/recentAccessLogs";
 import { effectivePipelineMode, parsePipelineMode, pipelineModeFromEnv } from "./src/server/pipeline/mode";
 import {
   DEFAULT_RECORDING_WINDOW,
@@ -1587,7 +1588,8 @@ function loadDoorControllerConfig(): DoorControllerState {
 // Persistent instances loaded from database (PostgreSQL / SQLite)
 let employees: EmployeeRecord[] = db.getEmployees(DEMO_DATA_ENABLED ? DEFAULT_EMPLOYEES : []);
 refreshEmployeeMergeMap();
-let accessLogs: AccessLogRecord[] = db.getAccessLogs(DEMO_DATA_ENABLED ? DEFAULT_ACCESS_LOGS : []);
+// Newest first, bounded, no pictures (#598): add rows with rememberAccessLog() only.
+let accessLogs: AccessLogRecord[] = recentAccessLogsFrom(db.getAccessLogs(DEMO_DATA_ENABLED ? DEFAULT_ACCESS_LOGS : []));
 let mobileNotifications: MobileNotificationRecord[] = db.getNotifications(DEMO_DATA_ENABLED ? DEFAULT_NOTIFICATIONS : []);
 // Door "main" (the legacy single lock). The door store merges its door_lock_states
 // row with the legacy smart_lock_state row (newest wins), so a state written by
@@ -2118,7 +2120,7 @@ db.onSync(() => {
   aiRecognitionConfig = db.getAiRecognitionConfig(DEFAULT_AI_RECOGNITION_CONFIG);
   employees = db.getEmployees(DEMO_DATA_ENABLED ? DEFAULT_EMPLOYEES : []);
   refreshEmployeeMergeMap();
-  accessLogs = db.getAccessLogs(DEMO_DATA_ENABLED ? DEFAULT_ACCESS_LOGS : []);
+  accessLogs = recentAccessLogsFrom(db.getAccessLogs(DEMO_DATA_ENABLED ? DEFAULT_ACCESS_LOGS : []));
   mobileNotifications = db.getNotifications(DEMO_DATA_ENABLED ? DEFAULT_NOTIFICATIONS : []);
   smartLockState = db.getDoorLockState(LEGACY_DOOR_ID, db.getSmartLockState(DEFAULT_SMART_LOCK_STATE));
   refreshDoorLockStates(); // the other doors, from the (re-hydrated) door store
@@ -5786,7 +5788,7 @@ async function applyRecognitionOutcome(input: RecognitionOutcomeInput): Promise<
           `Nhận diện khuôn mặt trong khung hình (${faceMatch?.confidence || 95}% khớp - Xử lý trong ${processingTimeMs}ms)` +
           recognitionSourceSuffix(input),
       };
-      accessLogs.unshift(accessLog);
+      rememberAccessLog(accessLogs, accessLog);
       const saving = db.saveAccessLog(accessLog);
       if (!firstGrantSaved) firstGrantSaved = saving;
       result.logs.push(accessLog);
@@ -5894,7 +5896,7 @@ async function applyRecognitionOutcome(input: RecognitionOutcomeInput): Promise<
     faceEmbeddingModelTag: logStrangerObservation ? faceModelTag() : undefined,
     faceEmbeddingQuality: logStrangerObservation?.quality,
   };
-  accessLogs.unshift(accessLog);
+  rememberAccessLog(accessLogs, accessLog);
   const deniedSaved = db.saveAccessLog(accessLog);
   result.logs.push(accessLog);
   result.log = accessLog;
@@ -7471,7 +7473,7 @@ async function recordPipelinePassage(gate: Gate, r: TrackDecisionResult, legacy:
     reason: `Luồng thời gian thực nhận diện (${pct}% khớp, ${sh.framesUsed} khung hình), quét cửa không ghi lượt này. Không mở cửa, không lưu ảnh.`,
     source: "pipeline",
   };
-  accessLogs.unshift(log);
+  rememberAccessLog(accessLogs, log);
   await db.saveAccessLog(log);
   broadcastSSE("access_granted", { log, employee: emp });
   console.log(`[Pipeline ${gateLogTag(gate)}] Ghi lượt ${log.type} cho ${emp.employeeCode || emp.id} (${log.id}), không mở cửa.`);
@@ -10330,7 +10332,7 @@ setInterval(() => {
 const GATE_CAMERA_OFFLINE_AFTER_SECONDS = envInt("GATE_CAMERA_OFFLINE_AFTER_SECONDS", 600, 0, 86_400);
 /** Heap use (% of the V8 limit) that sends one memory notice; 0 = no notice. */
 const MEMORY_WARN_PERCENT = envInt("MEMORY_WARN_PERCENT", 85, 0, 99);
-/** Process memory (RSS, MB) that sends one memory notice; 0 = no notice. The growth here is native, not heap (#598). */
+/** Process memory (RSS, MB) that sends one memory notice; 0 = no notice. Catches growth the heap check cannot see (native memory, #598). */
 const MEMORY_WARN_RSS_MB = envInt("MEMORY_WARN_RSS_MB", 8192, 0, 1_048_576);
 const cameraHealth = new Map<string, CameraHealthTrack>();
 
