@@ -7,7 +7,7 @@
 - **Acceptance criteria:**
   - With `roiLimitsScan: true` on a stream that has an area, a gate scan (watcher and manual, the path that can open a door) uses only faces whose centre is inside the area. Faces outside are dropped before matching: no grant, no stranger row.
   - Without the flag nothing changes: a scan looks at the whole picture, as on main.
-  - The monitoring dashboard shows the boundary for every stream whose scans obey it, with a plain explanation for the operations team and the number of faces the last scan left out.
+  - The monitoring dashboard shows, for every stream that has an area, a diagram of the real-time scan area with a legend that says whether the door-opening gate scan is bound to the same area, plus the number of faces the last scan left out.
   - The flag is set in the existing area editor (operator and above).
 - **Scope explicitly excluded:** the real-time pipeline (it already crops to the area), entry/exit gate settings, any camera picture on the dashboard (owner decision 2026-09-26 stands: the boundary is a diagram).
 
@@ -38,7 +38,7 @@
 
 ```text
 command: docker build --target tester -t smartface-tests:roi422 . ; docker run --rm --network none --cpus 2.5 smartface-tests:roi422 npm test
-result:  exit 0; tests 1680, pass 1670, fail 0, skipped 10
+result:  exit 0; tests 1681, pass 1671, fail 0, skipped 10
 command: ... --entrypoint npm smartface-tests:roi422 run lint
 result:  exit 0
 command: ... --entrypoint npm smartface-tests:roi422 run build
@@ -54,7 +54,7 @@ result:  PASS
 ```
 
 - **Not run and why:** integration suite (no route or persistence shape change beyond an optional JSON field; the isolated run above covers the route). The watcher trigger was not exercised in the isolated run: it calls the same `performGateScan`.
-- **Manual verification:** the dashboard diagram and the editor checkbox were NOT viewed in a browser.
+- **Manual verification:** the dashboard diagram was rendered from the component with the built stylesheet and viewed in headless Chromium (three areas, with and without the scan limit). The editor checkbox was NOT viewed in a browser.
 
 ## Data and deployment
 
