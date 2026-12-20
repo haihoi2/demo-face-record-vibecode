@@ -86,11 +86,18 @@ describe("recognition boundary on screen", () => {
   const dashboard = read("src/components/CameraDashboard.tsx");
   const editor = read("src/components/GateAreaEditor.tsx");
 
-  it("is drawn only for a stream whose scans obey it, as a diagram without a camera picture", () => {
-    assert.match(hint, /const area = streamScanArea\(stream\);\s*if \(!area\) return null;/);
+  it("is drawn for every stream that has an area, as a diagram without a camera picture", () => {
+    assert.match(hint, /const area = streamGateArea\(stream\);\s*if \(!area\) return null;/);
     assert.match(hint, /style=\{gateAreaStyle\(area\)\}/);
-    assert.match(hint, /Vùng nhận diện khuôn mặt/);
     assert.doesNotMatch(hint, /<img|camera-streams|apiFetch|fetch\(/);
+  });
+
+  it("carries a legend: the real-time area, and whether the door-opening scan is bound to it", () => {
+    assert.match(hint, /aria-label="Chú giải"/);
+    assert.match(hint, /Vùng quét thời gian thực/);
+    assert.match(hint, /const limitsScan = streamScanArea\(stream\) !== null;/);
+    assert.match(hint, /Quét cổng \(mở cửa\): cũng chỉ nhận khuôn mặt trong khung này/);
+    assert.match(hint, /Quét cổng \(mở cửa\): vẫn nhìn toàn khung hình/);
   });
 
   it("sits on every server-read stream tile with the last scan's left-out count", () => {
