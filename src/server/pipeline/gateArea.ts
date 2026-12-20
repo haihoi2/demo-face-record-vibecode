@@ -47,3 +47,22 @@ export function gateAreaToPixels(area: GateArea | null | undefined, sourceWidth:
     Math.round(area.h * sourceHeight),
   ];
 }
+
+/**
+ * True when the centre of a detector box `[x1, y1, x2, y2]` (source pixels)
+ * lies inside the gate area. No area, or a picture without a size, means the
+ * whole picture: nothing is left out. Edges count as inside.
+ */
+export function faceInGateArea(
+  box: readonly number[] | null | undefined,
+  width: number,
+  height: number,
+  area: GateArea | null | undefined
+): boolean {
+  if (!area) return true;
+  if (!Array.isArray(box) || box.length < 4 || !(width > 0) || !(height > 0)) return true;
+  const cx = (Number(box[0]) + Number(box[2])) / 2 / width;
+  const cy = (Number(box[1]) + Number(box[3])) / 2 / height;
+  if (!Number.isFinite(cx) || !Number.isFinite(cy)) return true;
+  return cx >= area.x && cx <= area.x + area.w && cy >= area.y && cy <= area.y + area.h;
+}

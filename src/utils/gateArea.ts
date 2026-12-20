@@ -189,3 +189,14 @@ export function gateAreaRequestBody(area: GateArea | null): { roi: GateArea | nu
   const normalized = area ? normalizeGateArea(area) : null;
   return { roi: normalized && !isFullFrame(normalized) ? normalized : null };
 }
+
+/**
+ * The area that bounds this stream's gate scans, or null when scans look at
+ * the whole picture: the stream must ask for it (`roiLimitsScan`) AND have a
+ * real area. This is what the dashboard draws as the recognition boundary.
+ */
+export function streamScanArea(stream: unknown): GateArea | null {
+  if (!stream || typeof stream !== "object") return null;
+  if ((stream as { roiLimitsScan?: unknown }).roiLimitsScan !== true) return null;
+  return streamGateArea(stream);
+}

@@ -155,7 +155,7 @@ import {
 } from "./src/server/faceEmbedding";
 import { GatePipeline } from "./src/server/pipeline/gatePipeline";
 import { createStreamReader, probeStreamSize } from "./src/server/pipeline/streamReader";
-import { gateAreaToPixels, normalizeGateArea } from "./src/server/pipeline/gateArea";
+import { faceInGateArea, gateAreaToPixels, normalizeGateArea } from "./src/server/pipeline/gateArea";
 import type { DecisionContext, TrackDecisionResult } from "./src/server/pipeline/trackDecision";
 import type { Gate, PipelineMode } from "./src/server/pipeline/contracts";
 import type { ExtractedFace, UnclearReason } from "./src/server/faceEmbedding";
@@ -1715,6 +1715,8 @@ function sanitizeStreamSource(
     enabled: raw?.enabled !== false && raw?.enabled !== "false" && raw?.enabled !== 0,
     priority: Number.isFinite(priorityNum) ? priorityNum : (index + 1) * 10,
     ...(roi !== undefined ? { roi } : {}),
+    // Only `true` is stored: a scan that can open a door never guesses a limit.
+    ...(raw?.roiLimitsScan === true ? { roiLimitsScan: true } : {}),
   };
 }
 
@@ -5157,6 +5159,8 @@ interface ScanStreamOutcome {
   frameJpegs: Map<number, Buffer>;
   recognition?: RecognizeFrameResult;
   faces: Array<DetectedFaceItem & { streamId: string; streamLabel: string }>;
+  /** Faces left out because their centre was outside the stream's area (roiLimitsScan). */
+  facesOutsideArea: number;
   error?: string;
   poolUnavailableError?: unknown;
   recognitionError?: unknown;
@@ -6094,6 +6098,18 @@ async function performGateScan(input: GateScanRequest): Promise<GateScanResult> 
         observed: [],
         frameJpegs: new Map<number, Buffer>(),
         faces: [],
+        facesOutsideArea: 0,
+      };
+      // Scan area: with roiLimitsScan the stream's area also bounds the scan.
+      // A face whose centre is outside it is dropped before any matching, so it
+      // can neither open the door nor become a stranger row.
+      const scanArea = target.roiLimitsScan === true ? normalizeGateArea(target.roi) ?? null : null;
+      const observeInArea = async (jpeg: Buffer, frameIndex: number): Promise<EngineObservation[]> => {
+        const observed = await observeFrame(jpeg, target.id, target.label, frameIndex);
+        if (!scanArea) return observed;
+        const inside = observed.filter((o) => faceInGateArea(o.face.box, o.width, o.height, scanArea));
+        outcome.facesOutsideArea += observed.length - inside.length;
+        return inside;
       };
       if (!outcome.ok) {
         const blocked = grabs.find((g) => g.blocked)?.blocked;
@@ -6112,7 +6128,7 @@ async function performGateScan(input: GateScanRequest): Promise<GateScanResult> 
         for (let i = 0; i < grabs.length; i++) {
           const g = grabs[i];
           if (!g.ok || !g.jpeg) continue;
-          const observed = await observeFrame(g.jpeg, target.id, target.label, i);
+          const observed = await observeInArea(g.jpeg, i);
           // Keep the pixels only when this frame contained a face; the fused
           // decision below says which of those frames is worth storing.
           if (observed.length > 0) outcome.frameJpegs.set(i, g.jpeg);
@@ -6139,7 +6155,7 @@ async function performGateScan(input: GateScanRequest): Promise<GateScanResult> 
           const base = grabs.length;
           grabs.push(...extras);
           const extraObserved = await Promise.all(
-            extras.map((g, k) => observeFrame(g.jpeg!, target.id, target.label, base + k))
+            extras.map((g, k) => observeInArea(g.jpeg!, base + k))
           );
           extraObserved.forEach((observed, k) => {
             for (const o of observed) o.extra = true;
@@ -6253,6 +6269,7 @@ async function performGateScan(input: GateScanRequest): Promise<GateScanResult> 
     recognized: o.faces.some((f) => f.recognized && f.employeeId),
     totalFacesDetected: o.faces.length,
     detectedFaces: o.faces,
+    ...(o.facesOutsideArea > 0 ? { facesOutsideArea: o.facesOutsideArea } : {}),
     error: o.error,
     ...(o.blockedCode ? { code: o.blockedCode } : {}),
   }));
