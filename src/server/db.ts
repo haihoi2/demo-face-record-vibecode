@@ -397,6 +397,12 @@ export interface GateStreamSourceRecord {
   priority: number;
   /** Gate area as picture fractions (pipeline ROI); null/absent = whole picture. */
   roi?: { x: number; y: number; w: number; h: number } | null;
+  /**
+   * true = gate scans (the watcher and manual scans, the path that can open
+   * the door) only use faces whose centre is inside `roi`. Absent/false = a
+   * scan looks at the whole picture, as before. No effect without an area.
+   */
+  roiLimitsScan?: boolean;
 }
 
 /**

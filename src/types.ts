@@ -389,6 +389,8 @@ export interface GateStreamSource {
   priority: number;
   /** Gate area as picture fractions (real-time pipeline ROI); null/absent = whole picture. */
   roi?: { x: number; y: number; w: number; h: number } | null;
+  /** true = gate scans (the path that can open the door) only use faces inside `roi`. */
+  roiLimitsScan?: boolean;
 }
 
 /**
@@ -620,6 +622,8 @@ export interface GateStreamScanResult {
   recognized: boolean;
   totalFacesDetected: number;
   detectedFaces: DetectedFace[];
+  /** Faces the scan left out because they were outside the stream's recognition area. */
+  facesOutsideArea?: number;
   error?: string;
 }
 

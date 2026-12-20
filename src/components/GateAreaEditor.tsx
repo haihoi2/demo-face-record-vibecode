@@ -66,6 +66,8 @@ export const GateAreaEditor: React.FC<GateAreaEditorProps> = ({ gateKey, gateNam
   const [area, setArea] = useState<GateArea>(saved || FULL_GATE_AREA);
   const [inputs, setInputs] = useState(() => gateAreaToPercentInputs(saved || FULL_GATE_AREA));
   const [inputError, setInputError] = useState<string | null>(null);
+  const savedLimitsScan = saved !== null && stream.roiLimitsScan === true;
+  const [limitsScan, setLimitsScan] = useState(savedLimitsScan);
   const [still, setStill] = useState<StillState>({ kind: "loading" });
   const [stillAttempt, setStillAttempt] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
@@ -211,7 +213,9 @@ export const GateAreaEditor: React.FC<GateAreaEditorProps> = ({ gateKey, gateNam
 
   const save = async () => {
     setSaveState({ kind: "saving" });
-    const body = gateAreaRequestBody(area);
+    const areaBody = gateAreaRequestBody(area);
+    // The scan limit needs a real area: with the whole picture it is always off.
+    const body = { ...areaBody, roiLimitsScan: limitsScan && areaBody.roi !== null };
     let res: Response;
     try {
       res = await apiFetch(`/api/camera-streams/${gateKey}/streams/${encodeURIComponent(stream.id)}`, {
@@ -242,10 +246,14 @@ export const GateAreaEditor: React.FC<GateAreaEditorProps> = ({ gateKey, gateNam
     const returned = streams?.find((s) => s.id === stream.id) || (data?.stream as GateStreamSource | undefined) || null;
     const kept = returned ? streamGateArea(returned) : null;
     onSaved(streams);
-    if (returned && gateAreasEqual(kept, body.roi)) {
+    if (returned && gateAreasEqual(kept, body.roi) && (returned.roiLimitsScan === true) === body.roiLimitsScan) {
       setSaveState({
         kind: "saved",
-        text: body.roi ? `Đã lưu vùng cổng: ${formatGateArea(kept)}.` : "Đã bỏ vùng cổng: dùng toàn khung hình.",
+        text: body.roi
+          ? `Đã lưu vùng cổng: ${formatGateArea(kept)}. ${
+              body.roiLimitsScan ? "Quét cổng chỉ nhận khuôn mặt trong vùng này." : "Quét cổng vẫn nhìn toàn khung hình."
+            }`
+          : "Đã bỏ vùng cổng: dùng toàn khung hình.",
       });
     } else {
       setSaveState({
@@ -256,7 +264,7 @@ export const GateAreaEditor: React.FC<GateAreaEditorProps> = ({ gateKey, gateNam
     }
   };
 
-  const dirty = !gateAreasEqual(area, saved);
+  const dirty = !gateAreasEqual(area, saved) || (limitsScan && !isFullFrame(area)) !== savedLimitsScan;
   const pixels = still.kind === "ready" ? gateAreaToPixels(area, still.width, still.height) : null;
   const aspect = still.kind === "ready" ? `${still.width} / ${still.height}` : "16 / 9";
 
@@ -417,6 +425,22 @@ export const GateAreaEditor: React.FC<GateAreaEditorProps> = ({ gateKey, gateNam
               <span className="block text-slate-500">Máy chủ chưa có vùng cổng cho luồng này (dùng toàn khung hình).</span>
             )}
           </div>
+
+          <label className="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700">
+            <input
+              id="chk-area-limits-scan"
+              type="checkbox"
+              className="mt-0.5"
+              checked={limitsScan && !isFullFrame(area)}
+              disabled={saving || isFullFrame(area)}
+              onChange={(e) => setLimitsScan(e.target.checked)}
+            />
+            <span>
+              <b>Quét cổng chỉ nhận khuôn mặt trong vùng này.</b> Khuôn mặt có tâm nằm ngoài vùng sẽ không được nhận diện,
+              không mở cửa và không ghi thành người lạ. Màn hình giám sát vẽ ranh giới vùng này cho nhân viên vận hành.
+              Bỏ chọn: quét cổng nhìn toàn khung hình như trước, vùng chỉ dùng cho luồng thời gian thực.
+            </span>
+          </label>
 
           {/* Result of the last save, announced to screen readers */}
           <div aria-live="polite" role="status">

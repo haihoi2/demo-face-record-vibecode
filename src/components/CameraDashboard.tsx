@@ -60,6 +60,7 @@ import {
   demoOfflinePersistenceEnabled,
 } from "../utils/offlineEngine";
 import { ProtectedImage } from "./ProtectedImage";
+import { ScanAreaHint } from "./ScanAreaHint";
 import { FaceThumb } from "./FaceImage";
 import { hasRole, useOperatorSession } from "../utils/session";
 import { TodayStats, isEntryEvent, logBlurReportRequest, readTodayStats, todayStatsUrls } from "../utils/dashboardStats";
@@ -1521,6 +1522,8 @@ export const CameraDashboard: React.FC<CameraDashboardProps> = ({
               <span>Máy chủ đọc luồng này. Trang chỉ hiển thị ảnh khuôn mặt đã chụp, không hiển thị hình camera.</span>
             </p>
           ) : null}
+
+          {!isClientUvc && <ScanAreaHint stream={stream} facesOutside={perResult?.facesOutsideArea} />}
 
           {isScanning && !isClientUvc && (
             <div className="h-0.5 w-full rounded bg-gradient-to-r from-transparent via-cyan-400 to-transparent animate-pulse" aria-hidden="true" />
