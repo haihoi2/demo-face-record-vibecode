@@ -4,6 +4,7 @@ import { EventEmitter } from "node:events";
 
 import type { Frame, SourceState } from "../src/server/pipeline/contracts";
 import {
+  pipelineStallMsForGate,
   buildStreamReaderArgs,
   createStreamReader,
   normalizeRoi,
@@ -881,5 +882,50 @@ describe("StreamReader presence frames", () => {
     assert.equal(latest?.rgb.length, FB);
     source.stop();
     assert.equal(source.latestPresenceFrame(10_000), null);
+  });
+});
+
+describe("StreamReader stall budget (stallMs, PIPELINE_STALL_MS_BY_GATE)", () => {
+  it("rides out a 2.5 s pause with stallMs 3000 but still serves no frame older than staleMs", () => {
+    const { source, fake, statuses } = reader({ staleMs: 1000, stallMs: 3000 });
+    source.start();
+    fake.last().write(frameBytes(1));
+    advance(1250);
+    assert.equal(source.latest(), null, "a frame older than staleMs is not served");
+    advance(1250); // 2.5 s without data
+    assert.equal(fake.children.length, 1);
+    assert.deepEqual(fake.children[0].signals, []);
+    assert.deepEqual(statuses(), ["starting", "streaming"]);
+    fake.last().write(frameBytes(2));
+    assert.notEqual(source.latest(), null);
+    // A real stall still reconnects, after 3 s.
+    advance(2900);
+    assert.deepEqual(fake.children[0].signals, []);
+    advance(350);
+    assert.deepEqual(fake.children[0].signals, ["SIGKILL"]);
+    assert.deepEqual(statuses().slice(0, 4), ["starting", "streaming", "stale", "reconnecting"]);
+    source.stop();
+  });
+
+  it("defaults to staleMs and never goes below it", () => {
+    for (const extra of [{}, { stallMs: 200 }, { stallMs: "x" as unknown as number }]) {
+      const { source, fake } = reader({ staleMs: 1000, ...extra });
+      source.start();
+      fake.last().write(frameBytes(1));
+      advance(1250);
+      assert.deepEqual(fake.children[0].signals, ["SIGKILL"], JSON.stringify(extra));
+      source.stop();
+    }
+  });
+
+  it("parses `<gate>:<ms>` pairs, 1000-30000 ms, last valid pair wins", () => {
+    assert.equal(pipelineStallMsForGate("entry:3000", "entry"), 3000);
+    assert.equal(pipelineStallMsForGate(" exit : 1500 , entry:2500", "entry"), 2500);
+    assert.equal(pipelineStallMsForGate("entry:3000,entry:4000", "entry"), 4000);
+    assert.equal(pipelineStallMsForGate("entry:3000,entry:999", "entry"), 3000);
+    assert.equal(pipelineStallMsForGate("cam-cua-vao-office:2000", "cam-cua-vao-office"), 2000);
+    for (const raw of [undefined, "", "entry", "entry:", "entry:abc", "entry:999", "entry:30001", "exit:3000", "Entry:3000"]) {
+      assert.equal(pipelineStallMsForGate(raw, "entry"), null, String(raw));
+    }
   });
 });

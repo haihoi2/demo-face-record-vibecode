@@ -154,7 +154,7 @@ import {
   loadImage,
 } from "./src/server/faceEmbedding";
 import { GatePipeline } from "./src/server/pipeline/gatePipeline";
-import { createStreamReader, probeStreamSize } from "./src/server/pipeline/streamReader";
+import { createStreamReader, pipelineStallMsForGate, probeStreamSize } from "./src/server/pipeline/streamReader";
 import { faceInGateArea, gateAreaToPixels, normalizeGateArea } from "./src/server/pipeline/gateArea";
 import type { DecisionContext, TrackDecisionResult } from "./src/server/pipeline/trackDecision";
 import type { Gate, PipelineMode } from "./src/server/pipeline/contracts";
@@ -7092,6 +7092,14 @@ const PIPELINE_PROBE_RETRY_MS = 30_000;
 /** One pipeline stats line per gate this often (0 = off); counters only, no ids. */
 const PIPELINE_STATS_LOG_MS = envInt("PIPELINE_STATS_LOG_MS", 60_000, 0, 3_600_000);
 const PIPELINE_ERROR_LOG_MS = 10_000;
+/**
+ * Per-gate stall budget before a stream reconnect (`entry:3000`), read at each
+ * pipeline start; unset gates keep the 1 s default. Frames older than 1 s are
+ * still never used. See pipelineStallMsForGate.
+ */
+function pipelineStallMsFor(gate: Gate): number | null {
+  return pipelineStallMsForGate(process.env.PIPELINE_STALL_MS_BY_GATE, gate);
+}
 
 /**
  * Gates whose real-time pipeline posts the employee chat message
@@ -7251,6 +7259,8 @@ async function startGatePipeline(gate: Gate, want: DesiredPipeline): Promise<voi
       return;
     }
     const roi = gateAreaToPixels(want.area, size.width, size.height);
+    const stallMs = pipelineStallMsFor(gate);
+    if (stallMs) console.log(`[Pipeline ${gateLogTag(gate)}] Nối lại luồng khi mất hình quá ${stallMs} ms (PIPELINE_STALL_MS_BY_GATE).`);
     const source = createStreamReader({
       gate,
       streamId: want.streamId,
@@ -7259,6 +7269,7 @@ async function startGatePipeline(gate: Gate, want: DesiredPipeline): Promise<voi
       sourceHeight: size.height,
       roi,
       fps: PIPELINE_FPS,
+      ...(stallMs ? { stallMs } : {}),
       ...(DOOR_SCAN_SHARED_STREAM ? { snapshot: { fps: DOOR_SCAN_SNAPSHOT_FPS } } : {}),
       ...(presenceModeFor(gate) !== "off" ? { presence: { width: PRESENCE_FRAME_WIDTH, fps: PRESENCE_FPS } } : {}),
       // F12: stale/reconnect/recovery transitions, without URL or host, rate-limited by the reader.
