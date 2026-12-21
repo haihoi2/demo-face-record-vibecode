@@ -119,6 +119,14 @@ export interface StreamReaderOptions {
   fps?: number;
   /** No frame for this long while streaming -> stale -> reconnect. Default 1000 ms. */
   staleMs?: number;
+  /**
+   * Reconnect only after no data for this long while streaming; default (and
+   * floor) staleMs. A frame older than staleMs is still not served by latest(),
+   * so a longer stall budget never hands out an old frame. For a camera whose
+   * stream pauses 1.0-1.4 s now and then (entry, Dec 2026: 53 reconnects in
+   * 57 h, each costing 2-18 s), see PIPELINE_STALL_MS_BY_GATE.
+   */
+  stallMs?: number;
   /** Connect + first keyframe budget after each (re)start. Default 10000 ms (entry keyframe every ~4 s). */
   firstFrameTimeoutMs?: number;
   /** Reconnect back-off: first delay, doubling up to max. Defaults 1000 / 30000 ms. */
@@ -165,6 +173,7 @@ interface ReaderConfig {
   roi: Roi;
   fps: number;
   staleMs: number;
+  stallMs: number;
   firstFrameTimeoutMs: number;
   backoffInitialMs: number;
   backoffMaxMs: number;
@@ -226,6 +235,7 @@ function buildConfig(opts: StreamReaderOptions): { config: ReaderConfig | null; 
   if (typeof opts.url !== "string" || !opts.url.trim()) return { config: null, error: "missing stream URL" };
   const roi = normalizeRoi(opts.roi, sw, sh);
   const backoffInitialMs = num(opts.backoffInitialMs, 1000, 1, 600_000);
+  const staleMs = num(opts.staleMs, 1000, 10, 600_000);
   const threads = opts.decoder?.threads;
   return {
     config: {
@@ -236,7 +246,8 @@ function buildConfig(opts: StreamReaderOptions): { config: ReaderConfig | null; 
       sourceHeight: sh,
       roi,
       fps: num(opts.fps, 8, 0.1, 60),
-      staleMs: num(opts.staleMs, 1000, 10, 600_000),
+      staleMs,
+      stallMs: num(opts.stallMs, staleMs, staleMs, 600_000),
       firstFrameTimeoutMs: num(opts.firstFrameTimeoutMs, 10_000, 10, 600_000),
       backoffInitialMs,
       backoffMaxMs: num(opts.backoffMaxMs, 30_000, backoffInitialMs, 3_600_000),
@@ -775,7 +786,7 @@ class StreamReader extends EventEmitter implements FrameSource {
       return;
     }
     const lastData = Math.max(this.lastFrameAtMs ?? Number.NEGATIVE_INFINITY, this.lastBytesAtMs ?? Number.NEGATIVE_INFINITY);
-    if (this.status === "streaming" && Number.isFinite(lastData) && now - lastData > cfg.staleMs) {
+    if (this.status === "streaming" && Number.isFinite(lastData) && now - lastData > cfg.stallMs) {
       this.fail(this.generation, `no frame for ${now - lastData} ms`, true);
       return;
     }
@@ -893,6 +904,23 @@ class StreamReader extends EventEmitter implements FrameSource {
 }
 
 /** Creates the reader; call `start()` to open the stream. Never throws. */
+/**
+ * The stall budget PIPELINE_STALL_MS_BY_GATE names for `gate`, or null.
+ * Format: `<gate id>:<ms>` pairs separated by commas (`entry:3000`); ms is an
+ * integer 1000-30000. A malformed pair is skipped; when a gate appears twice
+ * the last valid pair wins.
+ */
+export function pipelineStallMsForGate(raw: unknown, gate: string): number | null {
+  let found: number | null = null;
+  for (const part of String(raw ?? "").split(",")) {
+    const m = /^\s*([a-z][a-z0-9-]{1,31})\s*:\s*(\d{1,5})\s*$/.exec(part);
+    if (!m || m[1] !== gate) continue;
+    const n = Number(m[2]);
+    if (n >= 1000 && n <= 30_000) found = n;
+  }
+  return found;
+}
+
 export function createStreamReader(
   opts: StreamReaderOptions,
 ): FrameSource & {
