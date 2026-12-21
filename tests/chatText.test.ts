@@ -67,8 +67,14 @@ describe("server.ts posts text-only chat bodies", () => {
   it("no send site builds an attachments array for the wire any more", () => {
     // The only `attachments` left are the structured inputs handed to chatTextPayload
     // and the optional field on old log records.
+    // Since 2026-12-21 the three send sites (employee, stranger, channel) share
+    // postChatOnce, the one place that puts a body on the wire.
     const wire = source.match(/body: JSON\.stringify\(payload\)/g) || [];
-    assert.equal(wire.length, 3, "expected the three chat send sites (employee, stranger, channel)");
+    assert.equal(wire.length, 1, "expected one wire site, in postChatOnce");
+    const helper = source.slice(source.indexOf("async function postChatOnce"), source.indexOf("async function postChatWithOneRetry"));
+    assert.match(helper, /body: JSON\.stringify\(payload\)/);
+    const sends = source.match(/await postChatWithOneRetry\(/g) || [];
+    assert.equal(sends.length, 3, "expected the three chat send sites (employee, stranger, channel)");
     const flattened = source.match(/const payload = chatTextPayload\(/g) || [];
     assert.equal(flattened.length, 3, "every chat send site must flatten its message with chatTextPayload");
   });

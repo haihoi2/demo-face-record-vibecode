@@ -199,6 +199,7 @@ import {
 } from "./src/server/gateCameraHealth";
 import { presenceSettingsFromEnv, type PresenceSettings } from "./src/server/presence/presenceConfig";
 import { chatTextPayload, type StructuredChatMessage } from "./src/server/chatText";
+import { withOneChatRetry } from "./src/server/chatRetry";
 import { GateNoticeDedupe, notifyDedupeSeconds, parseNotifyGates, pipelineConfidencePct, recentGrantRowId } from "./src/server/pipelineNotify";
 import {
   applyPresenceGatePatch,
@@ -294,6 +295,43 @@ class DestinationRefusedError extends Error {
 }
 
 const REDIRECT_NOT_FOLLOWED = "Đích trả về chuyển hướng (3xx); máy chủ không theo chuyển hướng (chống SSRF).";
+
+/**
+ * POST one chat JSON body: destination guard at send time (per try, so a DNS
+ * answer that comes back is used), 7 s timeout, no redirects, body cut to 500
+ * characters. Throws DestinationRefusedError when the guard refuses.
+ */
+async function postChatOnce(url: string, payload: unknown): Promise<{ status: number; statusText: string; ok: boolean; body: string }> {
+  const refusal = await destinationRefusal(url, NET_POLICY.webhook);
+  if (refusal) throw new DestinationRefusedError(refusal);
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 7000);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EtonWebhookBot/1.0",
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+      // Never follow a redirect: an allowed host could bounce the POST to an internal address.
+      redirect: "manual",
+    });
+    const body = (await response.text()).substring(0, 500);
+    return { status: response.status, statusText: response.statusText, ok: response.ok, body };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/** postChatOnce, sent once more after 2 s on a transient failure (src/server/chatRetry.ts). */
+async function postChatWithOneRetry(url: string, payload: unknown, what: string) {
+  const { value, attempts } = await withOneChatRetry(() => postChatOnce(url, payload), (r) => r.status, {
+    onRetry: (why) => console.warn(`[Webhook] Gửi lại ${what} một lần sau lỗi tạm thời (${why}).`),
+  });
+  return { ...value, attempts };
+}
 
 /** Refusal of a destination, or null when it may be dialled. Never throws. */
 async function destinationRefusal(url: unknown, policy: DestinationPolicy): Promise<DestinationRefusal | null> {
@@ -2935,34 +2973,18 @@ async function sendEtonWebhook({
   try {
     // Destination guard at send time: a stored URL the current policy refuses
     // is not contacted; the log entry says why.
-    const refusal = await destinationRefusal(webhookConfig.url, NET_POLICY.webhook);
-    if (refusal) throw new DestinationRefusedError(refusal);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-
-    const response = await fetch(webhookConfig.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EtonWebhookBot/1.0",
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      // Never follow a redirect: an allowed host could bounce the POST to an internal address.
-      redirect: "manual",
-    });
-    clearTimeout(timeoutId);
+    // A transient failure (timeout, network, DNS, 5xx/429) is sent once more.
+    const response = await postChatWithOneRetry(webhookConfig.url, payload, "attendance");
 
     logEntry.statusCode = response.status;
     logEntry.statusText = response.statusText;
-    const resText = await response.text();
-    logEntry.responseBody = resText.substring(0, 500);
+    logEntry.responseBody = response.body;
     logEntry.success = response.ok;
     if (response.status >= 300 && response.status < 400) logEntry.error = REDIRECT_NOT_FOLLOWED;
 
     console.log(
-      `[Webhook] Dispatched to Eton Chat Room (${scanType}): status=${response.status} user="${userText}"`
+      `[Webhook] Dispatched to Eton Chat Room (${scanType}): status=${response.status} user="${userText}"` +
+        (response.attempts > 1 ? " (lần gửi thứ 2)" : "")
     );
   } catch (err: any) {
     logEntry.error = err?.message || String(err);
@@ -3203,34 +3225,18 @@ async function sendStrangerWebhook({
   try {
     // Destination guard at send time: a stored URL the current policy refuses
     // is not contacted; the log entry says why.
-    const refusal = await destinationRefusal(strangerTarget.url, NET_POLICY.webhook);
-    if (refusal) throw new DestinationRefusedError(refusal);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-
-    const response = await fetch(strangerTarget.url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EtonWebhookBot/1.0",
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      // Never follow a redirect: an allowed host could bounce the POST to an internal address.
-      redirect: "manual",
-    });
-    clearTimeout(timeoutId);
+    // A transient failure (timeout, network, DNS, 5xx/429) is sent once more.
+    const response = await postChatWithOneRetry(strangerTarget.url, payload, "stranger alert");
 
     logEntry.statusCode = response.status;
     logEntry.statusText = response.statusText;
-    const resText = await response.text();
-    logEntry.responseBody = resText.substring(0, 500);
+    logEntry.responseBody = response.body;
     logEntry.success = response.ok;
     if (response.status >= 300 && response.status < 400) logEntry.error = REDIRECT_NOT_FOLLOWED;
 
     console.log(
-      `[Webhook] Dispatched stranger alert (${logEntry.scanType}): status=${response.status} link="${link || "(không có)"}"`
+      `[Webhook] Dispatched stranger alert (${logEntry.scanType}): status=${response.status} link="${link || "(không có)"}"` +
+        (response.attempts > 1 ? " (lần gửi thứ 2)" : "")
     );
   } catch (err: any) {
     logEntry.error = err?.message || String(err);
@@ -10247,21 +10253,10 @@ async function postToChannel(
     userName: meta.userName,
   };
   try {
-    const refusal = await destinationRefusal(target.url, NET_POLICY.webhook);
-    if (refusal) throw new DestinationRefusedError(refusal);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-    const response = await fetch(target.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EtonWebhookBot/1.0" },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-      redirect: "manual",
-    });
-    clearTimeout(timeoutId);
+    const response = await postChatWithOneRetry(target.url, payload, meta.userName);
     logEntry.statusCode = response.status;
     logEntry.statusText = response.statusText;
-    logEntry.responseBody = (await response.text()).substring(0, 500);
+    logEntry.responseBody = response.body;
     logEntry.success = response.ok;
     if (response.status >= 300 && response.status < 400) logEntry.error = REDIRECT_NOT_FOLLOWED;
   } catch (err: any) {
