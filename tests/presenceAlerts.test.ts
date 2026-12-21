@@ -165,8 +165,12 @@ describe("wiring", () => {
   it("messages go through the destination guard, never follow redirects, and are logged", () => {
     // P3b: every channel message goes through postToChannel.
     const fn = src.slice(src.indexOf("async function postToChannel"), src.indexOf("async function sendPresenceBatch"));
-    assert.match(fn, /destinationRefusal\(target\.url, NET_POLICY\.webhook\)/);
-    assert.match(fn, /redirect: "manual"/);
+    // The guard and the no-redirect rule live in postChatOnce (shared with the
+    // employee and stranger messages, 2026-12-21); it re-checks on the retry.
+    assert.match(fn, /postChatWithOneRetry\(target\.url, payload, meta\.userName\)/);
+    const helper = src.slice(src.indexOf("async function postChatOnce"), src.indexOf("async function postChatWithOneRetry"));
+    assert.match(helper, /destinationRefusal\(url, NET_POLICY\.webhook\)/);
+    assert.match(helper, /redirect: "manual"/);
     assert.match(fn, /db\.saveWebhookLog\(logEntry\)/);
     assert.doesNotMatch(fn, /crop|unlockDoor|lockDoor/);
   });

@@ -127,7 +127,7 @@ describe("wiring", () => {
   const auth = readFileSync(new URL("../src/server/auth.ts", import.meta.url), "utf8");
   it("every alert type is sent to its routed channel", () => {
     assert.match(src, /const strangerTarget = currentRouteTarget\("stranger"\);/);
-    assert.match(src, /fetch\(strangerTarget\.url, \{/);
+    assert.match(src, /postChatWithOneRetry\(strangerTarget\.url, payload, "stranger alert"\)/);
     assert.match(src, /const target = currentRouteTarget\(route\);/);
     assert.match(src, /presenceHealthPayload\(t\.notice, gateLabelOf\(g\), new Date\(\)\.toISOString\(\), presencePanelLink\(\)\), "presenceHealth"\);/);
   });
